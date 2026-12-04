@@ -4,12 +4,17 @@ import {
   DndContext, DragOverlay, useDraggable, useDroppable,
   PointerSensor, useSensor, useSensors
 } from '@dnd-kit/core';
-import { HiPrinter, HiDownload, HiTrash, HiX, HiExclamation, HiBeaker, HiCheck } from 'react-icons/hi';
-import PageHeader from '../../components/PageHeader';
+import {
+  AlertTriangle, CalendarDays, Check, ChevronDown, Download,
+  FlaskConical, Printer, X,
+} from 'lucide-react';
+import {
+  Badge, Button, ConfirmDialog, EmptyState, Field, IconButton,
+  Input, Modal, PageHeader, Select,
+} from '../../components/ui';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 
-/* ── Constants ─────────────────────────────────────────────────── */
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const TIME_SLOTS = (() => {
@@ -23,20 +28,19 @@ const TIME_SLOTS = (() => {
 
 const SLOT_HEIGHT = 36;
 
-// Palette of distinct, readable colors — same set as the schedule planner
 const COLOR_PALETTE = [
-  { id: 'blue',    bg: 'bg-blue-600/80',    border: 'border-blue-400',    hex: '#2563eb' },
-  { id: 'purple',  bg: 'bg-purple-600/80',  border: 'border-purple-400',  hex: '#9333ea' },
-  { id: 'green',   bg: 'bg-green-600/80',   border: 'border-green-400',   hex: '#16a34a' },
-  { id: 'orange',  bg: 'bg-orange-500/80',  border: 'border-orange-400',  hex: '#ea580c' },
-  { id: 'pink',    bg: 'bg-pink-600/80',    border: 'border-pink-400',    hex: '#db2777' },
-  { id: 'teal',    bg: 'bg-teal-600/80',    border: 'border-teal-400',    hex: '#0d9488' },
-  { id: 'red',     bg: 'bg-red-600/80',     border: 'border-red-400',     hex: '#dc2626' },
-  { id: 'yellow',  bg: 'bg-yellow-500/80',  border: 'border-yellow-400',  hex: '#ca8a04' },
-  { id: 'indigo',  bg: 'bg-indigo-600/80',  border: 'border-indigo-400',  hex: '#4f46e5' },
-  { id: 'cyan',    bg: 'bg-cyan-600/80',    border: 'border-cyan-400',    hex: '#0891b2' },
-  { id: 'rose',    bg: 'bg-rose-600/80',    border: 'border-rose-400',    hex: '#e11d48' },
-  { id: 'lime',    bg: 'bg-lime-600/80',    border: 'border-lime-400',    hex: '#65a30d' },
+  { id: 'mist',       hex: '#4A6272', tint: '#DCE3E8', bg: 'bg-mist',        border: 'border-mist-ink' },
+  { id: 'bronze',     hex: '#A68C67', tint: '#F1ECE3', bg: 'bg-bronze-pale', border: 'border-bronze' },
+  { id: 'sage',       hex: '#3F5B44', tint: '#DDE5DD', bg: 'bg-sage',        border: 'border-sage-ink' },
+  { id: 'terracotta', hex: '#9B4F3D', tint: '#EED9D2', bg: 'bg-terracotta',  border: 'border-terracotta-ink' },
+  { id: 'ochre',      hex: '#8A6A22', tint: '#EADCB8', bg: 'bg-ochre',       border: 'border-ochre-ink' },
+  { id: 'teal',       hex: '#3F6B6B', tint: '#DBE6E4', bg: 'bg-mist',        border: 'border-mist-ink' },
+  { id: 'plum',       hex: '#6E4B5B', tint: '#EDE3E8', bg: 'bg-parchment',   border: 'border-line-strong' },
+  { id: 'olive',      hex: '#6B7043', tint: '#E8EADF', bg: 'bg-sand',        border: 'border-line-strong' },
+  { id: 'slate',      hex: '#5C5F57', tint: '#E8E4D9', bg: 'bg-sand',        border: 'border-line-strong' },
+  { id: 'clay',       hex: '#B07A52', tint: '#EDE0D4', bg: 'bg-bronze-pale', border: 'border-bronze' },
+  { id: 'ink',        hex: '#3A3F4A', tint: '#E4E5E7', bg: 'bg-sand',        border: 'border-line-strong' },
+  { id: 'rose',       hex: '#9B5A62', tint: '#EEDFE1', bg: 'bg-terracotta',  border: 'border-terracotta-ink' },
 ];
 
 function addMinutes(time, mins) {
@@ -51,7 +55,6 @@ function durationSlots(start, end) {
   return ((eh * 60 + em) - (sh * 60 + sm)) / 30;
 }
 
-/* ── Draggable lab course card ──────────────────────────────────── */
 function LabCourseCard({ course, isDragging, scheduledDays = [], color, usedColorIds, onColorChange }) {
   const { attributes, listeners, setNodeRef, transform } = useDraggable({
     id: `lab-course-${course._id}`,
@@ -73,51 +76,42 @@ function LabCourseCard({ course, isDragging, scheduledDays = [], color, usedColo
         style={style}
         {...listeners}
         {...attributes}
-        className={`select-none cursor-grab active:cursor-grabbing rounded-lg p-3 border transition-all
-          ${isDragging ? 'opacity-40' : 'opacity-100'}
-          bg-purple-900/40 border-purple-700/60 hover:border-purple-400`}
+        className={`select-none cursor-grab active:cursor-grabbing rounded-lg border border-line bg-white shadow-hairline transition-colors duration-150 hover:border-line-strong
+          ${isDragging ? 'opacity-40' : 'opacity-100'}`}
       >
-        {/* Color swatch strip */}
-        <div
-          className="h-1 rounded-full mb-2 -mx-0.5"
-          style={{ backgroundColor: color?.hex || '#7e22ce' }}
-        />
-        <div className="flex items-center gap-1.5 mb-1">
-          <HiBeaker className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-          <p className="text-sm font-semibold text-slate-100">{course.courseCode}</p>
-        </div>
-        <p className="text-xs text-slate-400 truncate">{course.courseName}</p>
-        <div className="flex items-center justify-between mt-1">
-          <span className="text-xs bg-purple-500/20 text-purple-300 border border-purple-500/30 rounded px-1.5 py-0.5">
-            Lab · {course.units} units
-          </span>
-          {scheduledDays.length > 0 && (
-            <div className="flex gap-0.5">
-              {scheduledDays.map(d => (
-                <span key={d} className="text-xs bg-green-500/20 text-green-400 border border-green-500/30 rounded px-1">
-                  {dayAbbr[d] || d.slice(0, 2)}
-                </span>
-              ))}
-            </div>
-          )}
+        <div className="h-1 rounded-t-md" style={{ backgroundColor: color?.hex || '#4A6272' }} />
+        <div className="px-3 pb-2.5 pt-2">
+          <div className="flex items-center gap-1.5">
+            <FlaskConical className="h-3.5 w-3.5 shrink-0 text-mist-ink" />
+            <p className="text-sm font-semibold text-charcoal">{course.courseCode}</p>
+          </div>
+          <p className="truncate text-xs text-stone">{course.courseName}</p>
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <Badge tone="mist">Lab · {course.units} units</Badge>
+            {scheduledDays.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {scheduledDays.map(d => (
+                  <Badge key={d} tone="sage">{dayAbbr[d] || d.slice(0, 2)}</Badge>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Color picker toggle — outside drag listeners so clicks don't start a drag */}
       <div className="relative">
         <button
+          type="button"
           onPointerDown={e => e.stopPropagation()}
           onClick={e => { e.stopPropagation(); setPickerOpen(o => !o); }}
-          className="w-full flex items-center gap-1.5 px-2 py-1 rounded-b-lg bg-slate-800 border border-t-0 border-purple-700/40 hover:bg-slate-700 transition-colors"
+          className="flex w-full items-center gap-1.5 rounded-b-lg border border-t-0 border-line bg-limestone/60 px-2.5 py-1.5 text-stone transition-colors hover:bg-limestone"
         >
           <span
-            className="w-3 h-3 rounded-full border border-white/20 shrink-0"
-            style={{ backgroundColor: color?.hex || '#7e22ce' }}
+            className="h-3 w-3 shrink-0 rounded-full border border-line-strong"
+            style={{ backgroundColor: color?.hex || '#4A6272' }}
           />
-          <span className="text-xs text-slate-400 flex-1 text-left">
-            {color ? color.id : 'Pick color'}
-          </span>
-          <svg className={`w-3 h-3 text-slate-500 transition-transform ${pickerOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+          <span className="flex-1 text-left text-xs">{color ? color.id : 'Pick color'}</span>
+          <ChevronDown className={`h-3 w-3 transition-transform ${pickerOpen ? 'rotate-180' : ''}`} />
         </button>
 
         <AnimatePresence>
@@ -127,9 +121,9 @@ function LabCourseCard({ course, isDragging, scheduledDays = [], color, usedColo
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               onPointerDown={e => e.stopPropagation()}
-              className="absolute left-0 right-0 z-50 mt-1 bg-slate-800 border border-slate-600 rounded-lg p-2 shadow-2xl"
+              className="absolute left-0 right-0 z-50 mt-1 rounded-lg border border-line bg-white p-2.5 shadow-card"
             >
-              <p className="text-xs text-slate-500 mb-2">Choose a color</p>
+              <p className="mb-2 text-xs text-stone">Choose a color</p>
               <div className="grid grid-cols-6 gap-1.5">
                 {COLOR_PALETTE.map(c => {
                   const isUsed = usedColorIds.has(c.id) && color?.id !== c.id;
@@ -137,18 +131,16 @@ function LabCourseCard({ course, isDragging, scheduledDays = [], color, usedColo
                   return (
                     <button
                       key={c.id}
+                      type="button"
                       title={isUsed ? `${c.id} (in use)` : c.id}
                       disabled={isUsed}
                       onClick={() => { onColorChange(c); setPickerOpen(false); }}
-                      className={`relative w-6 h-6 rounded-full border-2 transition-all
-                        ${isSelected ? 'border-white scale-110' : 'border-transparent'}
-                        ${isUsed ? 'opacity-25 cursor-not-allowed' : 'hover:scale-110 hover:border-white/60 cursor-pointer'}
-                      `}
+                      className={`relative h-6 w-6 rounded-full transition-transform ring-offset-1
+                        ${isSelected ? 'scale-110 ring-2 ring-charcoal' : 'ring-1 ring-line'}
+                        ${isUsed ? 'cursor-not-allowed opacity-25' : 'cursor-pointer hover:scale-110'}`}
                       style={{ backgroundColor: c.hex }}
                     >
-                      {isSelected && (
-                        <HiCheck className="absolute inset-0 m-auto w-3 h-3 text-white" />
-                      )}
+                      {isSelected && <Check className="absolute inset-0 m-auto h-3 w-3 text-white" strokeWidth={3} />}
                     </button>
                   );
                 })}
@@ -161,7 +153,6 @@ function LabCourseCard({ course, isDragging, scheduledDays = [], color, usedColo
   );
 }
 
-/* ── Droppable grid cell ────────────────────────────────────────── */
 function GridCell({ day, time, children, hasConflict }) {
   const id = `lab-cell-${day}-${time}`;
   const { setNodeRef, isOver } = useDroppable({ id, data: { day, time } });
@@ -169,9 +160,8 @@ function GridCell({ day, time, children, hasConflict }) {
   return (
     <div
       ref={setNodeRef}
-      className={`border-b border-r border-slate-700/40 relative transition-colors
-        ${isOver ? (hasConflict ? 'bg-red-500/20' : 'bg-purple-500/15') : ''}
-      `}
+      className={`relative border-b border-r border-line/70 transition-colors
+        ${isOver ? (hasConflict ? 'bg-terracotta/30' : 'bg-mist') : ''}`}
       style={{ height: SLOT_HEIGHT }}
     >
       {children}
@@ -179,113 +169,91 @@ function GridCell({ day, time, children, hasConflict }) {
   );
 }
 
-/* ── Placed schedule block ──────────────────────────────────────── */
 function ScheduleBlock({ schedule, onRemove, color }) {
   const slots = durationSlots(schedule.startTime, schedule.endTime);
-  const blockColor = color
-    ? `${color.bg} ${color.border}`
-    : 'bg-purple-600/80 border-purple-400';
+  const accent = color?.hex || '#4A6272';
+  const tint = color?.tint || '#DCE3E8';
 
   return (
     <div
-      className={`absolute inset-x-0.5 rounded border text-xs overflow-hidden z-10 ${blockColor}`}
-      style={{ height: slots * SLOT_HEIGHT - 2, top: 1 }}
+      className="absolute inset-x-1 z-10 overflow-hidden rounded-md border text-xs"
+      style={{ height: slots * SLOT_HEIGHT - 2, top: 1, backgroundColor: tint, borderColor: accent, borderLeftWidth: 3 }}
     >
-      <div className="flex items-start justify-between p-1 h-full">
-        <div className="overflow-hidden">
+      <div className="flex h-full items-start justify-between gap-1 p-1.5">
+        <div className="min-w-0 overflow-hidden">
           <div className="flex items-center gap-1">
-            <HiBeaker className="w-3 h-3 text-white/70 shrink-0" />
-            <p className="font-bold text-white leading-tight truncate">{schedule.course?.courseCode}</p>
+            <FlaskConical className="h-3 w-3 shrink-0 text-mist-ink" />
+            <p className="truncate font-semibold leading-tight text-charcoal">{schedule.course?.courseCode}</p>
           </div>
-          <p className="text-white/80 leading-tight truncate" style={{ fontSize: 10 }}>
-            {schedule.startTime}–{schedule.endTime}
-          </p>
+          <p className="truncate leading-tight text-stone" style={{ fontSize: 10 }}>{schedule.startTime}–{schedule.endTime}</p>
           {schedule.room && (
-            <p className="text-white/70 leading-tight truncate" style={{ fontSize: 10 }}>
-              {schedule.room}
-            </p>
+            <p className="truncate leading-tight text-stone" style={{ fontSize: 10 }}>{schedule.room}</p>
           )}
         </div>
         <button
+          type="button"
           onClick={() => onRemove(schedule._id)}
-          className="text-white/60 hover:text-white shrink-0 ml-1"
+          aria-label="Remove lab schedule"
+          className="shrink-0 rounded p-0.5 text-stone transition-colors hover:bg-white/70 hover:text-charcoal"
         >
-          <HiX className="w-3 h-3" />
+          <X className="h-3 w-3" />
         </button>
       </div>
     </div>
   );
 }
 
-/* ── Drop confirmation modal ────────────────────────────────────── */
 function DropModal({ pending, onConfirm, onCancel }) {
   const [room, setRoom] = useState('');
-  const [duration, setDuration] = useState('180'); // default 3h for lab
+  const [duration, setDuration] = useState('180');
 
   if (!pending) return null;
 
   const endTime = addMinutes(pending.time, parseInt(duration));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60" onClick={onCancel} />
-      <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        className="relative bg-slate-800 border border-purple-700/50 rounded-xl p-6 w-80 shadow-2xl"
-      >
-        <div className="flex items-center gap-2 mb-1">
-          <HiBeaker className="w-5 h-5 text-purple-400" />
-          <h3 className="text-base font-semibold text-slate-100">Place Lab Schedule</h3>
-        </div>
-        <p className="text-sm text-slate-400 mb-4">
-          <span className="text-purple-400 font-medium">{pending.course.courseCode}</span>
-          {' '}on {pending.day} at {pending.time}
+    <Modal
+      open
+      onClose={onCancel}
+      title="Place lab schedule"
+      description={`${pending.course.courseCode} · ${pending.day} at ${pending.time}`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+          <Button variant="bronze" onClick={() => onConfirm({ room, endTime })}>Place schedule</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Duration" htmlFor="lab-duration">
+          <Select id="lab-duration" value={duration} onChange={e => setDuration(e.target.value)}>
+            <option value="90">1.5 hours</option>
+            <option value="120">2 hours</option>
+            <option value="150">2.5 hours</option>
+            <option value="180">3 hours</option>
+            <option value="210">3.5 hours</option>
+            <option value="240">4 hours</option>
+            <option value="270">4.5 hours</option>
+            <option value="300">5 hours</option>
+          </Select>
+        </Field>
+        <Field label="Laboratory room" htmlFor="lab-room">
+          <Input
+            id="lab-room"
+            value={room}
+            onChange={e => setRoom(e.target.value)}
+            placeholder="e.g. Computer Lab 1"
+          />
+        </Field>
+        <p className="text-xs text-stone">
+          End time: <span className="font-semibold text-charcoal">{endTime}</span>
         </p>
-
-        <div className="space-y-3">
-          <div>
-            <label className="label">Duration</label>
-            <select value={duration} onChange={e => setDuration(e.target.value)} className="input-field">
-              <option value="90">1.5 hours</option>
-              <option value="120">2 hours</option>
-              <option value="150">2.5 hours</option>
-              <option value="180">3 hours</option>
-              <option value="210">3.5 hours</option>
-              <option value="240">4 hours</option>
-              <option value="270">4.5 hours</option>
-              <option value="300">5 hours</option>
-            </select>
-          </div>
-          <div>
-            <label className="label">Laboratory Room</label>
-            <input
-              value={room}
-              onChange={e => setRoom(e.target.value)}
-              className="input-field"
-              placeholder="e.g. Computer Lab 1"
-            />
-          </div>
-          <p className="text-xs text-slate-500">
-            End time: <span className="text-slate-300">{endTime}</span>
-          </p>
-        </div>
-
-        <div className="flex gap-3 mt-5">
-          <button onClick={onCancel} className="btn-secondary flex-1">Cancel</button>
-          <button
-            onClick={() => onConfirm({ room, endTime })}
-            className="flex-1 bg-purple-600 hover:bg-purple-500 text-white font-medium py-2 px-4 rounded-lg transition-colors"
-          >
-            Place
-          </button>
-        </div>
-      </motion.div>
-    </div>
+      </div>
+    </Modal>
   );
 }
 
-/* ── Main page ──────────────────────────────────────────────────── */
 const LS_KEY = 'trophe_lab_colors';
 
 function loadAllColors() {
@@ -300,13 +268,12 @@ export default function LabSchedulesPage() {
   const [activeDrag, setActiveDrag] = useState(null);
   const [pending, setPending] = useState(null);
   const [conflictError, setConflictError] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [semester, setSemester] = useState('1st Semester');
   const [schoolYear, setSchoolYear] = useState('2024-2025');
-  // allColors: { [facultyId]: { [courseId]: colorEntry } }
   const [allColors, setAllColors] = useState(loadAllColors);
   const gridRef = useRef();
 
-  // Colors for the currently selected faculty only
   const courseColors = selectedFaculty ? (allColors[selectedFaculty] || {}) : {};
 
   function setCourseColors(updater) {
@@ -318,12 +285,10 @@ export default function LabSchedulesPage() {
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
-  /* persist colors to localStorage whenever they change */
   useEffect(() => {
     localStorage.setItem(LS_KEY, JSON.stringify(allColors));
   }, [allColors]);
 
-  /* fetch faculty + all schedules */
   useEffect(() => {
     Promise.all([
       api.get('/users?role=faculty'),
@@ -334,7 +299,6 @@ export default function LabSchedulesPage() {
     });
   }, []);
 
-  /* fetch lab courses for selected faculty */
   useEffect(() => {
     if (!selectedFaculty) { setLabCourses([]); return; }
     api.get('/courses').then(({ data }) => {
@@ -343,7 +307,6 @@ export default function LabSchedulesPage() {
           (c.type === 'laboratory' || c.courseCode?.toLowerCase().includes('lab'))
       );
       setLabCourses(labs);
-      // Auto-assign colors only to courses that don't already have one saved
       setCourseColors(prev => {
         const next = { ...prev };
         const usedIds = new Set(Object.values(next).map(c => c.id));
@@ -361,13 +324,11 @@ export default function LabSchedulesPage() {
     });
   }, [selectedFaculty]);
 
-  /* schedules for the selected faculty's lab courses only */
   const labCourseIds = labCourses.map(c => c._id);
   const placedSchedules = schedules.filter(s =>
     labCourseIds.includes(s.course?._id || s.course)
   );
 
-  /* courseId → days already scheduled */
   const scheduledDaysMap = {};
   placedSchedules.forEach(s => {
     const cid = s.course?._id || s.course;
@@ -375,21 +336,18 @@ export default function LabSchedulesPage() {
     if (!scheduledDaysMap[cid].includes(s.day)) scheduledDaysMap[cid].push(s.day);
   });
 
-  /* day → time → schedule lookup */
   const grid = {};
   placedSchedules.forEach(s => {
     if (!grid[s.day]) grid[s.day] = {};
     grid[s.day][s.startTime] = s;
   });
 
-  /* set of color IDs currently in use */
   const usedColorIds = new Set(Object.values(courseColors).map(c => c.id));
 
   function handleColorChange(courseId, color) {
     setCourseColors(prev => ({ ...prev, [courseId]: color }));
   }
 
-  /* drag handlers */
   function handleDragStart({ active }) {
     setActiveDrag(active.data.current?.course || null);
     setConflictError(null);
@@ -438,13 +396,12 @@ export default function LabSchedulesPage() {
       await api.delete(`/schedules/${scheduleId}`);
       setSchedules(prev => prev.filter(s => s._id !== scheduleId));
       toast.success('Lab schedule removed');
+      setDeleteTarget(null);
     } catch {
       toast.error('Failed to remove');
     }
   }
 
-  /* PDF export */
-  /* ── Shared grid HTML builder ─────────────────────────────────── */
   function buildGridHtml({ facName, title, accentColor, schedules: sched }) {
     const usedSlots = new Set();
     sched.forEach(s => {
@@ -486,39 +443,38 @@ export default function LabSchedulesPage() {
     });
 
     const CELL_H = 28;
-    const FALLBACK_COLORS = ['#9333ea','#2563eb','#16a34a','#ea580c','#db2777','#0d9488','#dc2626','#ca8a04','#4f46e5','#0891b2','#e11d48','#65a30d'];
+    const FALLBACK_COLORS = ['#4A6272','#A68C67','#3F5B44','#9B4F3D','#8A6A22','#6E4B5B','#6B7043','#5C5F57','#3F6B6B','#B07A52','#3A3F4A','#9B5A62'];
 
-    // Use the user-chosen colors from the plotter; fall back to palette if not set
     const courseColorMap = {};
     uniqueCourses.forEach((c, i) => {
       courseColorMap[c._id] = courseColors[c._id]?.hex || FALLBACK_COLORS[i % FALLBACK_COLORS.length];
     });
 
     const headerCells = DAYS.map(d =>
-      `<th style="background:${accentColor};color:#fff;padding:6px 4px;font-size:11px;text-align:center;border:1px solid #ddd;">${d.slice(0,3).toUpperCase()}</th>`
+      `<th style="background:${accentColor};color:#fff;padding:6px 4px;font-size:11px;text-align:center;border:1px solid #DDD8CD;">${d.slice(0,3).toUpperCase()}</th>`
     ).join('');
 
     const bodyRows = visibleSlots.map((time, vi) => {
       const absIdx = minSlot + vi;
       const isHour = time.endsWith(':00');
-      const timeLabel = isHour ? `<span style="font-size:10px;color:#666;">${time}</span>` : '';
+      const timeLabel = isHour ? `<span style="font-size:10px;color:#77766D;">${time}</span>` : '';
 
       const dayCells = DAYS.map(day => {
         const key = `${day}-${absIdx}`;
         if (consumed[key]) return '';
         const cell = cellMap[key];
-        if (!cell) return `<td style="border:1px solid #e5e7eb;height:${CELL_H}px;"></td>`;
+        if (!cell) return `<td style="border:1px solid #DDD8CD;height:${CELL_H}px;"></td>`;
         const { schedule: s, span } = cell;
         const bg = courseColorMap[s.course?._id] || accentColor;
-        return `<td rowspan="${span}" style="border:1px solid #e5e7eb;background:${bg};color:#fff;padding:4px 5px;vertical-align:top;border-radius:4px;">
-          <div style="font-weight:700;font-size:10px;line-height:1.3;">🧪 ${s.course?.courseCode || ''}</div>
+        return `<td rowspan="${span}" style="border:1px solid #DDD8CD;background:${bg};color:#fff;padding:4px 5px;vertical-align:top;border-radius:4px;">
+          <div style="font-weight:700;font-size:10px;line-height:1.3;">LAB · ${s.course?.courseCode || ''}</div>
           <div style="font-size:9px;opacity:.85;line-height:1.3;">${s.startTime}–${s.endTime}</div>
           ${s.room ? `<div style="font-size:9px;opacity:.75;">${s.room}</div>` : ''}
         </td>`;
       }).join('');
 
       return `<tr>
-        <td style="border:1px solid #e5e7eb;padding:2px 6px;white-space:nowrap;background:#f9fafb;height:${CELL_H}px;vertical-align:top;">${timeLabel}</td>
+        <td style="border:1px solid #DDD8CD;padding:2px 6px;white-space:nowrap;background:#F5F3EE;height:${CELL_H}px;vertical-align:top;">${timeLabel}</td>
         ${dayCells}
       </tr>`;
     }).join('');
@@ -536,14 +492,14 @@ export default function LabSchedulesPage() {
   <title>${title} – ${facName}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    body { font-family: Arial, sans-serif; padding: 16px; color: #111; }
-    h2 { text-align:center; font-size:16px; margin-bottom:3px; }
-    .sub { text-align:center; color:#555; font-size:12px; margin-bottom:14px; }
+    body { font-family: Manrope, Arial, sans-serif; padding: 16px; color: #252724; }
+    h2 { text-align:center; font-family: Georgia, serif; font-size:17px; font-weight:400; letter-spacing:.02em; margin-bottom:3px; }
+    .sub { text-align:center; color:#77766D; font-size:12px; margin-bottom:14px; }
     table { border-collapse: collapse; width: 100%; table-layout: fixed; }
     .summary { margin-top:14px; display:flex; gap:24px; justify-content:flex-end; font-size:12px; }
     .summary span { font-weight:700; }
     .legend { margin-top:12px; }
-    .legend-title { font-size:11px; font-weight:700; color:#555; text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; }
+    .legend-title { font-size:11px; font-weight:700; color:#77766D; text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px; }
     @page { size: A4 landscape; margin: 12mm; }
   </style>
 </head>
@@ -553,7 +509,7 @@ export default function LabSchedulesPage() {
   <table>
     <thead>
       <tr>
-        <th style="background:${accentColor};color:#fff;padding:6px 4px;font-size:11px;width:52px;border:1px solid #ddd;">Time</th>
+        <th style="background:${accentColor};color:#fff;padding:6px 4px;font-size:11px;width:52px;border:1px solid #DDD8CD;">Time</th>
         ${headerCells}
       </tr>
     </thead>
@@ -572,7 +528,7 @@ export default function LabSchedulesPage() {
   function handleDownloadPDF() {
     const fac = faculty.find(f => f._id === selectedFaculty);
     const facName = fac ? `${fac.firstName} ${fac.lastName}` : 'Faculty';
-    const html = buildGridHtml({ facName, title: 'Laboratory Schedule', accentColor: '#7e22ce', schedules: placedSchedules });
+    const html = buildGridHtml({ facName, title: 'Laboratory Schedule', accentColor: '#A68C67', schedules: placedSchedules });
     if (!html) { toast.error('No schedules to export'); return; }
     const win = window.open('', '_blank');
     win.document.write(html);
@@ -586,106 +542,101 @@ export default function LabSchedulesPage() {
   }
 
   const conflictColors = {
-    room: 'bg-orange-500/15 border-orange-500/40 text-orange-300',
-    instructor: 'bg-red-500/15 border-red-500/40 text-red-300',
-    student: 'bg-yellow-500/15 border-yellow-500/40 text-yellow-300',
-    course: 'bg-blue-500/15 border-blue-500/40 text-blue-300',
+    room: 'border-ochre-ink/30 bg-ochre text-ochre-ink',
+    instructor: 'border-terracotta-ink/30 bg-terracotta text-terracotta-ink',
+    student: 'border-bronze/30 bg-bronze-pale text-bronze-dark',
+    course: 'border-mist-ink/30 bg-mist text-mist-ink',
   };
 
   return (
     <div className="h-full flex flex-col">
       <PageHeader
         title="Lab Schedule Planner"
-        subtitle="Drag laboratory courses onto the weekly grid"
+        description="Drag laboratory courses onto the weekly grid."
+        action={<Badge tone="mist" icon={FlaskConical}>Laboratory timetable</Badge>}
       />
 
-      {/* Conflict banner */}
       <AnimatePresence>
         {conflictError && (
           <motion.div
-            initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-            className={`flex items-start gap-3 p-3 rounded-lg border mb-4 ${conflictColors[conflictError.type] || 'bg-red-500/15 border-red-500/40 text-red-300'}`}
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className={`mb-5 flex items-start gap-3 rounded-lg border px-4 py-3 ${conflictColors[conflictError.type] || 'border-terracotta-ink/30 bg-terracotta text-terracotta-ink'}`}
           >
-            <HiExclamation className="w-5 h-5 shrink-0 mt-0.5" />
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
             <div className="flex-1">
-              <p className="text-xs font-bold uppercase tracking-wide mb-0.5">
+              <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-[0.06em]">
                 {conflictError.type?.replace('_', ' ')} Conflict
               </p>
               <p className="text-sm">{conflictError.message}</p>
             </div>
-            <button onClick={() => setConflictError(null)}><HiX className="w-4 h-4" /></button>
+            <IconButton icon={X} label="Dismiss" size="sm" onClick={() => setConflictError(null)} />
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Controls bar */}
-      <div className="flex flex-wrap items-center gap-3 mb-4">
-        <select
-          value={selectedFaculty}
-          onChange={e => setSelectedFaculty(e.target.value)}
-          className="input-field w-56"
-        >
-          <option value="">Select Faculty</option>
-          {faculty.map(f => (
-            <option key={f._id} value={f._id}>{f.firstName} {f.lastName}</option>
-          ))}
-        </select>
-
-        <select value={semester} onChange={e => setSemester(e.target.value)} className="input-field w-40">
-          <option>1st Semester</option>
-          <option>2nd Semester</option>
-          <option>Summer</option>
-        </select>
-
-        <input
-          value={schoolYear}
-          onChange={e => setSchoolYear(e.target.value)}
-          className="input-field w-32"
-          placeholder="2024-2025"
-        />
-
-        <div className="ml-auto flex gap-2">
-          <button
-            onClick={handleDownloadPDF}
-            disabled={!selectedFaculty}
-            className="btn-secondary flex items-center gap-2 disabled:opacity-40"
+      <div className="surface mb-5 flex flex-wrap items-end gap-3 p-4">
+        <Field label="Faculty" htmlFor="faculty" className="w-56">
+          <Select
+            id="faculty"
+            value={selectedFaculty}
+            onChange={e => setSelectedFaculty(e.target.value)}
+            className="w-full"
           >
-            <HiDownload className="w-4 h-4" /> PDF
-          </button>
-          <button
-            onClick={handlePrint}
-            disabled={!selectedFaculty}
-            className="btn-secondary flex items-center gap-2 disabled:opacity-40"
-          >
-            <HiPrinter className="w-4 h-4" /> Print
-          </button>
+            <option value="">Select faculty</option>
+            {faculty.map(f => (
+              <option key={f._id} value={f._id}>{f.firstName} {f.lastName}</option>
+            ))}
+          </Select>
+        </Field>
+
+        <Field label="Semester" htmlFor="semester" className="w-40">
+          <Select id="semester" value={semester} onChange={e => setSemester(e.target.value)} className="w-full">
+            <option>1st Semester</option>
+            <option>2nd Semester</option>
+            <option>Summer</option>
+          </Select>
+        </Field>
+
+        <Field label="School year" htmlFor="schoolYear" className="w-32">
+          <Input
+            id="schoolYear"
+            value={schoolYear}
+            onChange={e => setSchoolYear(e.target.value)}
+            placeholder="2024-2025"
+          />
+        </Field>
+
+        <div className="ml-auto flex items-end gap-2">
+          <Button variant="secondary" icon={Download} onClick={handleDownloadPDF} disabled={!selectedFaculty}>PDF</Button>
+          <Button variant="secondary" icon={Printer} onClick={handlePrint} disabled={!selectedFaculty}>Print</Button>
         </div>
       </div>
 
       {!selectedFaculty ? (
-        <div className="card flex-1 flex flex-col items-center justify-center text-slate-400 gap-3">
-          <HiBeaker className="w-10 h-10 opacity-30" />
-          <p>Select a faculty member to view their laboratory courses</p>
+        <div className="surface flex-1">
+          <EmptyState
+            icon={CalendarDays}
+            title="Select a faculty member"
+            description="Choose a faculty member above to view their laboratory courses."
+          />
         </div>
       ) : labCourses.length === 0 ? (
-        <div className="card flex-1 flex flex-col items-center justify-center text-slate-400 gap-3">
-          <HiBeaker className="w-10 h-10 opacity-30" />
-          <p>This faculty has no laboratory courses assigned.</p>
-          <p className="text-xs text-slate-500">
-            Set a course's type to <span className="text-purple-400 font-medium">laboratory</span> in the Courses page to see it here.
-          </p>
+        <div className="surface flex-1">
+          <EmptyState
+            icon={FlaskConical}
+            title="No laboratory courses"
+            description="This faculty has no laboratory courses assigned. Set a course's type to laboratory in the Courses page to see it here."
+          />
         </div>
       ) : (
         <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-          <div className="flex gap-4 flex-1 min-h-0">
-
-            {/* Lab course panel */}
+          <div className="flex min-h-0 flex-1 gap-4">
             <div className="w-52 shrink-0 flex flex-col">
-              <div className="flex items-center gap-2 mb-2">
-                <HiBeaker className="w-4 h-4 text-purple-400" />
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                  Lab Courses ({labCourses.length})
-                </p>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-stone">Lab courses</p>
+                <Badge tone="mist">{labCourses.length}</Badge>
               </div>
               <div className="flex-1 overflow-y-auto pr-1">
                 {labCourses.map(course => (
@@ -700,44 +651,41 @@ export default function LabSchedulesPage() {
                   />
                 ))}
               </div>
-              <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-                Drag a lab course onto the grid. Default duration is 3 hours.
+              <p className="mt-2 text-xs leading-relaxed text-stone">
+                Drag a lab course onto the grid. The default duration is three hours.
               </p>
             </div>
 
-            {/* Weekly grid */}
-            <div className="flex-1 overflow-auto" ref={gridRef}>
+            <div className="surface flex-1 overflow-auto" ref={gridRef}>
               <div className="min-w-max">
-                {/* Header */}
                 <div className="flex">
                   <div className="w-16 shrink-0" />
                   {DAYS.map(day => (
                     <div
                       key={day}
-                      className="flex-1 min-w-28 text-center text-xs font-bold text-slate-300 uppercase tracking-wider py-2 border-b border-slate-700 bg-slate-800/80"
+                      className="min-w-28 flex-1 border-b border-line bg-limestone/70 py-2.5 text-center text-[11px] font-semibold uppercase tracking-[0.06em] text-stone"
                     >
                       {day.slice(0, 3)}
                     </div>
                   ))}
                 </div>
 
-                {/* Time rows */}
                 {TIME_SLOTS.map(time => (
                   <div key={time} className="flex">
-                    <div className="w-16 shrink-0 flex items-start justify-end pr-2 pt-0.5">
+                    <div className="w-16 shrink-0 flex items-start justify-end pr-2.5 pt-0.5">
                       {time.endsWith(':00') && (
-                        <span className="text-xs text-slate-500">{time}</span>
+                        <span className="text-[11px] tabular-nums text-stone">{time}</span>
                       )}
                     </div>
                     {DAYS.map(day => {
                       const sched = grid[day]?.[time];
                       return (
-                        <div key={day} className="flex-1 min-w-28 relative">
+                        <div key={day} className="relative min-w-28 flex-1">
                           <GridCell day={day} time={time}>
                             {sched && (
                               <ScheduleBlock
                                 schedule={sched}
-                                onRemove={handleRemove}
+                                onRemove={(id) => setDeleteTarget(placedSchedules.find(s => s._id === id))}
                                 color={courseColors[sched.course?._id] || null}
                               />
                             )}
@@ -751,15 +699,14 @@ export default function LabSchedulesPage() {
             </div>
           </div>
 
-          {/* Drag overlay */}
           <DragOverlay>
             {activeDrag && (
-              <div className="bg-purple-600 border border-purple-400 rounded-lg p-3 shadow-2xl w-48 opacity-90 cursor-grabbing">
-                <div className="flex items-center gap-1.5 mb-0.5">
-                  <HiBeaker className="w-3.5 h-3.5 text-purple-200" />
-                  <p className="text-sm font-bold text-white">{activeDrag.courseCode}</p>
+              <div className="w-48 cursor-grabbing rounded-lg border border-mist-ink/30 bg-mist p-3 shadow-card opacity-95">
+                <div className="flex items-center gap-1.5">
+                  <FlaskConical className="h-3.5 w-3.5 text-mist-ink" />
+                  <p className="text-sm font-semibold text-charcoal">{activeDrag.courseCode}</p>
                 </div>
-                <p className="text-xs text-purple-200 truncate">{activeDrag.courseName}</p>
+                <p className="truncate text-xs text-stone">{activeDrag.courseName}</p>
               </div>
             )}
           </DragOverlay>
@@ -767,6 +714,17 @@ export default function LabSchedulesPage() {
       )}
 
       <DropModal pending={pending} onConfirm={handleConfirm} onCancel={() => setPending(null)} />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => handleRemove(deleteTarget._id)}
+        title="Remove lab schedule"
+        message={deleteTarget
+          ? `Remove ${deleteTarget.course?.courseCode || 'this course'} from ${deleteTarget.day} at ${deleteTarget.startTime}? This cannot be undone.`
+          : ''}
+        confirmLabel="Remove schedule"
+      />
     </div>
   );
 }

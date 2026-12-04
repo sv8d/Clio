@@ -1,20 +1,54 @@
-import { useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { HiPlus, HiPencil, HiTrash, HiUserAdd, HiUserRemove, HiUpload, HiDownload, HiCheckCircle, HiExclamationCircle, HiX } from 'react-icons/hi';
-import PageHeader from '../../components/PageHeader';
-import Modal from '../../components/Modal';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  AlertTriangle,
+  BookOpen,
+  Check,
+  Download,
+  FileSpreadsheet,
+  Pencil,
+  Plus,
+  SearchX,
+  Trash2,
+  Upload,
+  UserMinus,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import {
+  Avatar,
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  Field,
+  IconButton,
+  Input,
+  Modal,
+  PageHeader,
+  SearchInput,
+  Select,
+  SkeletonRows,
+  Table,
+  TableEmpty,
+  TableShell,
+  Td,
+  Textarea,
+  Th,
+  Tr,
+} from '../../components/ui';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 
 const emptyForm = { courseCode: '', courseName: '', description: '', units: 3, type: 'lecture', yearLevel: '', department: '', faculty: '' };
 
-// Parse a CSV string into an array of objects using the header row as keys
+const yearLabel = (year) => `${year}${year === '1' ? 'st' : year === '2' ? 'nd' : year === '3' ? 'rd' : 'th'} Year`;
+
 function parseCsv(text) {
   const lines = text.trim().split(/\r?\n/);
   if (lines.length < 2) return [];
   const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
   return lines.slice(1).map(line => {
-    // Handle quoted fields with commas inside
     const values = [];
     let cur = '', inQuote = false;
     for (const ch of line) {
@@ -42,11 +76,13 @@ export default function CoursesPage() {
   const [importModal, setImportModal] = useState(false);
   const [editCourse, setEditCourse] = useState(null);
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [selectedStudent, setSelectedStudent] = useState('');
   const [yearFilter, setYearFilter] = useState('');
+  const [search, setSearch] = useState('');
 
-  // CSV import state
   const [csvRows, setCsvRows] = useState([]);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
@@ -63,7 +99,6 @@ export default function CoursesPage() {
       setCourses(coursesRes.data);
       setFaculty(facultyRes.data);
       setStudents(studentsRes.data);
-      // Keep selectedCourse in sync so enrollment modal reflects latest data
       setSelectedCourse(prev =>
         prev ? coursesRes.data.find(c => c._id === prev._id) ?? prev : prev
       );
@@ -75,6 +110,28 @@ export default function CoursesPage() {
   };
 
   useEffect(() => { fetchData(); }, []);
+
+  const filtered = useMemo(() => {
+    const result = courses.filter(c => yearFilter === '' || String(c.yearLevel) === yearFilter);
+    if (!search.trim()) return result;
+    const query = search.trim().toLowerCase();
+    return result.filter(c =>
+      `${c.courseCode} ${c.courseName} ${c.description || ''} ${c.department || ''} ${c.faculty ? `${c.faculty.firstName} ${c.faculty.lastName}` : ''}`
+        .toLowerCase()
+        .includes(query)
+    );
+  }, [courses, yearFilter, search]);
+
+  const yearTabs = [
+    { key: '', label: 'All years', count: courses.length },
+    ...['1', '2', '3', '4'].map(year => ({
+      key: year,
+      label: yearLabel(year),
+      count: courses.filter(c => String(c.yearLevel) === year).length,
+    })),
+  ];
+
+  const clearFilters = () => { setSearch(''); setYearFilter(''); };
 
   const openCreate = () => { setEditCourse(null); setForm(emptyForm); setModalOpen(true); };
   const openEdit = (c) => { setEditCourse(c); setForm({ ...c, faculty: c.faculty?._id || '' }); setModalOpen(true); };
@@ -96,14 +153,18 @@ export default function CoursesPage() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this course?')) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await api.delete(`/courses/${id}`);
+      await api.delete(`/courses/${deleteTarget._id}`);
       toast.success('Course deleted');
+      setDeleteTarget(null);
       fetchData();
     } catch (err) {
       toast.error('Failed to delete');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -129,7 +190,6 @@ export default function CoursesPage() {
     }
   };
 
-  // CSV import handlers
   function handleFile(file) {
     if (!file || !file.name.endsWith('.csv')) {
       toast.error('Please upload a .csv file');
@@ -180,228 +240,367 @@ export default function CoursesPage() {
   }
 
   return (
-    <div>
+    <>
       <PageHeader
-        title="Course Management"
-        subtitle="Manage courses, faculty, and enrollments"
+        title="Course catalog"
+        description="Manage courses, faculty assignments and enrollments."
         action={
-          <div className="flex gap-2">
-            <button onClick={() => setImportModal(true)} className="btn-secondary flex items-center gap-2">
-              <HiUpload className="w-4 h-4" /> Import CSV
-            </button>
-            <button onClick={openCreate} className="btn-primary flex items-center gap-2">
-              <HiPlus className="w-4 h-4" /> Add Course
-            </button>
-          </div>
+          <>
+            <Button variant="secondary" icon={Upload} onClick={() => setImportModal(true)}>
+              Import CSV
+            </Button>
+            <Button variant="bronze" icon={Plus} onClick={openCreate}>
+              Add course
+            </Button>
+          </>
         }
       />
 
-      {/* Year filter */}
-      <div className="flex gap-3 mb-6">
-        {['', '1', '2', '3', '4'].map(y => (
-          <button
-            key={y}
-            onClick={() => setYearFilter(y)}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors border
-              ${yearFilter === y
-                ? 'bg-blue-600 border-blue-500 text-white'
-                : 'bg-slate-700/50 border-slate-600 text-slate-400 hover:border-slate-500 hover:text-slate-200'
-              }`}
-          >
-            {y === '' ? 'All Years' : `${y}${y === '1' ? 'st' : y === '2' ? 'nd' : y === '3' ? 'rd' : 'th'} Year`}
-          </button>
-        ))}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-line bg-white p-1">
+          {yearTabs.map((tab) => {
+            const active = yearFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setYearFilter(tab.key)}
+                className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+                  active ? 'bg-charcoal text-white' : 'text-stone hover:bg-limestone hover:text-charcoal'
+                }`}
+              >
+                {tab.label}
+                <span className={`rounded px-1.5 py-0.5 text-[10px] tabular-nums ${
+                  active ? 'bg-white/15 text-white' : 'bg-sand text-stone'
+                }`}>{tab.count}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="hidden text-xs text-stone sm:inline">
+            {filtered.length} {filtered.length === 1 ? 'course' : 'courses'}
+          </span>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search code, name or faculty"
+            className="w-full sm:w-72"
+          />
+        </div>
       </div>
 
-      {loading ? (
-        <div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500" /></div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-          {courses
-            .filter(c => yearFilter === '' || String(c.yearLevel) === yearFilter)
-            .map((course) => (
-            <motion.div key={course._id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="card hover:border-slate-600 transition-colors">
-              <div className="flex items-start justify-between mb-3">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-semibold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded">{course.courseCode}</span>
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded ${course.type === 'laboratory' ? 'bg-purple-500/10 text-purple-400' : 'bg-green-500/10 text-green-400'}`}>
-                      {course.type === 'laboratory' ? 'Lab' : 'Lec'}
-                    </span>
-                    {course.yearLevel && (
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400">
-                        {course.yearLevel}{course.yearLevel === 1 ? 'st' : course.yearLevel === 2 ? 'nd' : course.yearLevel === 3 ? 'rd' : 'th'} Year
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
+        <TableShell>
+          {loading ? (
+            <div className="p-6"><SkeletonRows rows={6} /></div>
+          ) : courses.length === 0 ? (
+            <EmptyState
+              icon={BookOpen}
+              title="The catalog is empty"
+              description="Add the first course or import a CSV to get started."
+              action={<Button variant="secondary" icon={Plus} onClick={openCreate}>Add course</Button>}
+            />
+          ) : (
+            <Table>
+              <thead>
+                <Tr className="hover:bg-transparent">
+                  <Th>Course</Th>
+                  <Th>Type</Th>
+                  <Th>Year</Th>
+                  <Th>Units</Th>
+                  <Th>Faculty</Th>
+                  <Th>Students</Th>
+                  <Th className="text-right">Actions</Th>
+                </Tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <TableEmpty colSpan={7} message="No courses match the current search or year filter." />
+                ) : filtered.map((course) => (
+                  <Tr key={course._id}>
+                    <Td>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-limestone text-bronze-dark">
+                          <BookOpen className="h-4 w-4" strokeWidth={1.7} />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-mono text-[11px] font-semibold tracking-wide text-bronze-dark">{course.courseCode}</p>
+                          <p className="truncate font-semibold text-charcoal">{course.courseName}</p>
+                          {course.description && <p className="mt-0.5 line-clamp-1 text-xs text-stone">{course.description}</p>}
+                        </div>
+                      </div>
+                    </Td>
+                    <Td>
+                      <Badge tone={course.type === 'laboratory' ? 'mist' : 'sage'}>
+                        {course.type === 'laboratory' ? 'Laboratory' : 'Lecture'}
+                      </Badge>
+                    </Td>
+                    <Td>
+                      {course.yearLevel
+                        ? <Badge tone="neutral">{yearLabel(String(course.yearLevel))}</Badge>
+                        : <span className="text-sm text-stone">—</span>}
+                    </Td>
+                    <Td><span className="font-semibold tabular-nums text-charcoal">{course.units}</span></Td>
+                    <Td>
+                      {course.faculty
+                        ? <span className="text-sm text-charcoal">{course.faculty.firstName} {course.faculty.lastName}</span>
+                        : <span className="text-sm text-stone">Unassigned</span>}
+                    </Td>
+                    <Td>
+                      <span className="inline-flex items-center gap-1.5 text-sm text-stone">
+                        <Users className="h-3.5 w-3.5 text-bronze-dark" />
+                        {course.students?.length || 0} enrolled
                       </span>
-                    )}
-                  </div>
-                  <h3 className="text-base font-semibold text-slate-100 mt-1">{course.courseName}</h3>
-                </div>
-                <div className="flex gap-1">
-                  <button onClick={() => openEdit(course)} className="p-1.5 text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors">
-                    <HiPencil className="w-4 h-4" />
-                  </button>
-                  <button onClick={() => handleDelete(course._id)} className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
-                    <HiTrash className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+                    </Td>
+                    <Td>
+                      <div className="flex items-center justify-end gap-1">
+                        <IconButton icon={UserPlus} label="Manage enrollment" size="sm" onClick={() => { setSelectedCourse(course); setEnrollModal(true); }} />
+                        <IconButton icon={Pencil} label="Edit course" size="sm" onClick={() => openEdit(course)} />
+                        <IconButton icon={Trash2} label="Delete course" size="sm" onClick={() => setDeleteTarget(course)} />
+                      </div>
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </TableShell>
+        {!loading && courses.length > 0 && filtered.length === 0 && (
+          <div className="mt-4 flex justify-center">
+            <Button variant="ghost" icon={SearchX} onClick={clearFilters}>Clear filters</Button>
+          </div>
+        )}
+      </motion.div>
 
-              {course.description && <p className="text-xs text-slate-400 mb-3 line-clamp-2">{course.description}</p>}
-
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Units:</span>
-                  <span className="text-slate-200 font-medium">{course.units}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Faculty:</span>
-                  <span className="text-slate-200">{course.faculty ? `${course.faculty.firstName} ${course.faculty.lastName}` : 'Unassigned'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Students:</span>
-                  <span className="text-slate-200">{course.students?.length || 0} enrolled</span>
-                </div>
-              </div>
-
-              <button
-                onClick={() => { setSelectedCourse(course); setEnrollModal(true); }}
-                className="mt-4 w-full flex items-center justify-center gap-2 py-2 text-sm text-blue-400 hover:text-blue-300 bg-blue-500/10 hover:bg-blue-500/20 rounded-lg transition-colors"
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editCourse ? 'Edit course' : 'Add a course'}
+        description={editCourse ? 'Update the catalog record.' : 'Create a new course in the catalog.'}
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button variant="bronze" type="submit" form="course-form">
+              {editCourse ? 'Save changes' : 'Create course'}
+            </Button>
+          </>
+        }
+      >
+        <form id="course-form" onSubmit={handleSubmit} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Course code" htmlFor="courseCode" required>
+              <Input
+                id="courseCode"
+                value={form.courseCode}
+                onChange={(e) => setForm({ ...form, courseCode: e.target.value })}
+                placeholder="CS101"
+                required
+              />
+            </Field>
+            <Field label="Units" htmlFor="units" hint="Between 1 and 6 units." required>
+              <Input
+                id="units"
+                type="number"
+                min={1}
+                max={6}
+                value={form.units}
+                onChange={(e) => setForm({ ...form, units: e.target.value })}
+                required
+              />
+            </Field>
+          </div>
+          <Field label="Course name" htmlFor="courseName" required>
+            <Input
+              id="courseName"
+              value={form.courseName}
+              onChange={(e) => setForm({ ...form, courseName: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="Description" htmlFor="description">
+            <Textarea
+              id="description"
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Department" htmlFor="department">
+              <Input
+                id="department"
+                value={form.department}
+                onChange={(e) => setForm({ ...form, department: e.target.value })}
+              />
+            </Field>
+            <Field label="Type" htmlFor="type">
+              <Select
+                id="type"
+                value={form.type}
+                onChange={(e) => setForm({ ...form, type: e.target.value })}
               >
-                <HiUserAdd className="w-4 h-4" /> Manage Enrollment
-              </button>
-            </motion.div>
-          ))}
-        </div>
-      )}
-
-      {/* Course Modal */}
-      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editCourse ? 'Edit Course' : 'Create Course'}>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="label">Course Code</label>
-              <input value={form.courseCode} onChange={(e) => setForm({ ...form, courseCode: e.target.value })} className="input-field" placeholder="CS101" required />
-            </div>
-            <div>
-              <label className="label">Units</label>
-              <input type="number" value={form.units} onChange={(e) => setForm({ ...form, units: e.target.value })} className="input-field" min={1} max={6} required />
-            </div>
-          </div>
-          <div>
-            <label className="label">Course Name</label>
-            <input value={form.courseName} onChange={(e) => setForm({ ...form, courseName: e.target.value })} className="input-field" required />
-          </div>
-          <div>
-            <label className="label">Description</label>
-            <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="input-field" rows={2} />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="label">Department</label>
-              <input value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} className="input-field" />
-            </div>
-            <div>
-              <label className="label">Type</label>
-              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="input-field">
                 <option value="lecture">Lecture</option>
                 <option value="laboratory">Laboratory</option>
-              </select>
-            </div>
+              </Select>
+            </Field>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="label">Year Level</label>
-              <select value={form.yearLevel} onChange={(e) => setForm({ ...form, yearLevel: e.target.value })} className="input-field">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Year level" htmlFor="yearLevel">
+              <Select
+                id="yearLevel"
+                value={form.yearLevel}
+                onChange={(e) => setForm({ ...form, yearLevel: e.target.value })}
+              >
                 <option value="">Not specified</option>
-                <option value="1">1st Year</option>
-                <option value="2">2nd Year</option>
-                <option value="3">3rd Year</option>
-                <option value="4">4th Year</option>
-              </select>
-            </div>
-            <div>
-              <label className="label">Assign Faculty</label>
-              <select value={form.faculty} onChange={(e) => setForm({ ...form, faculty: e.target.value })} className="input-field">
+                {['1', '2', '3', '4'].map(year => (
+                  <option key={year} value={year}>{yearLabel(year)}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Assign faculty" htmlFor="faculty">
+              <Select
+                id="faculty"
+                value={form.faculty}
+                onChange={(e) => setForm({ ...form, faculty: e.target.value })}
+              >
                 <option value="">Unassigned</option>
                 {faculty.map((f) => (
                   <option key={f._id} value={f._id}>{f.firstName} {f.lastName}</option>
                 ))}
-              </select>
-            </div>
-          </div>
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary flex-1">Cancel</button>
-            <button type="submit" className="btn-primary flex-1">{editCourse ? 'Update' : 'Create'}</button>
+              </Select>
+            </Field>
           </div>
         </form>
       </Modal>
 
-      {/* Enrollment Modal */}
-      <Modal isOpen={enrollModal} onClose={() => setEnrollModal(false)} title={`Enrollment: ${selectedCourse?.courseName}`} size="lg">
-        <div className="space-y-4">
-          <div className="flex gap-3">
-            <select value={selectedStudent} onChange={(e) => setSelectedStudent(e.target.value)} className="input-field flex-1">
-              <option value="">Select student to enroll</option>
-              {students
-                .filter((s) => !selectedCourse?.students?.some((e) => e._id === s._id))
-                .map((s) => (
-                  <option key={s._id} value={s._id}>{s.firstName} {s.lastName} ({s.studentId || s.email})</option>
-                ))}
-            </select>
-            <button onClick={handleEnroll} className="btn-primary whitespace-nowrap">Enroll</button>
+      <Modal
+        open={enrollModal}
+        onClose={() => setEnrollModal(false)}
+        title="Manage enrollment"
+        description={selectedCourse ? `${selectedCourse.courseCode} · ${selectedCourse.courseName}` : undefined}
+        size="lg"
+        footer={<Button variant="secondary" onClick={() => setEnrollModal(false)}>Done</Button>}
+      >
+        <div className="space-y-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Field label="Student" htmlFor="enroll-student" className="flex-1">
+              <Select
+                id="enroll-student"
+                value={selectedStudent}
+                onChange={(e) => setSelectedStudent(e.target.value)}
+              >
+                <option value="">Select a student to enroll</option>
+                {students
+                  .filter((s) => !selectedCourse?.students?.some((enrolled) => enrolled._id === s._id))
+                  .map((s) => (
+                    <option key={s._id} value={s._id}>{s.firstName} {s.lastName} ({s.studentId || s.email})</option>
+                  ))}
+              </Select>
+            </Field>
+            <Button variant="bronze" icon={UserPlus} onClick={handleEnroll} disabled={!selectedStudent}>
+              Enroll
+            </Button>
           </div>
 
-          <div>
-            <h4 className="text-sm font-medium text-slate-300 mb-2">Enrolled Students ({selectedCourse?.students?.length || 0})</h4>
-            <div className="space-y-2 max-h-60 overflow-y-auto">
-              {selectedCourse?.students?.length === 0 && <p className="text-slate-400 text-sm">No students enrolled</p>}
-              {selectedCourse?.students?.map((s) => (
-                <div key={s._id} className="flex items-center justify-between p-2 bg-slate-700/50 rounded-lg">
-                  <div>
-                    <p className="text-sm text-slate-100">{s.firstName} {s.lastName}</p>
-                    <p className="text-xs text-slate-400">{s.studentId || s.email}</p>
-                  </div>
-                  <button onClick={() => handleUnenroll(selectedCourse._id, s._id)} className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
-                    <HiUserRemove className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+          <div className="border-t border-line pt-4">
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-stone">Enrolled students</h3>
+              <Badge tone="neutral">{selectedCourse?.students?.length || 0}</Badge>
             </div>
+            {selectedCourse?.students?.length ? (
+              <ul className="max-h-60 divide-y divide-line/70 overflow-y-auto">
+                {selectedCourse.students.map((s) => (
+                  <li key={s._id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar firstName={s.firstName} lastName={s.lastName} size={32} />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-charcoal">{s.firstName} {s.lastName}</p>
+                        <p className="truncate text-xs text-stone">{s.studentId || s.email}</p>
+                      </div>
+                    </div>
+                    <IconButton
+                      icon={UserMinus}
+                      label="Remove student"
+                      size="sm"
+                      onClick={() => handleUnenroll(selectedCourse._id, s._id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="py-2 text-sm text-stone">No students enrolled</p>
+            )}
           </div>
         </div>
       </Modal>
-      {/* CSV Import Modal */}
-      <Modal isOpen={importModal} onClose={closeImportModal} title="Import Courses from CSV" size="lg">
-        <div className="space-y-4">
 
-          {/* Template download */}
-          <div className="flex items-center justify-between bg-slate-700/40 border border-slate-600/50 rounded-lg px-4 py-3">
-            <div>
-              <p className="text-sm font-medium text-slate-200">Download Template</p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Columns: courseCode, courseName, description, units, type, yearLevel, department
-              </p>
+      <Modal
+        open={importModal}
+        onClose={closeImportModal}
+        title="Import courses"
+        description="Add multiple courses from a CSV file."
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeImportModal}>
+              {importResult ? 'Close' : 'Cancel'}
+            </Button>
+            {csvRows.length > 0 && !importResult && (
+              <Button variant="bronze" icon={Upload} onClick={handleImport} loading={importing}>
+                Import {csvRows.length} courses
+              </Button>
+            )}
+            {importResult && (
+              <Button
+                variant="bronze"
+                icon={Upload}
+                onClick={() => { setCsvRows([]); setImportResult(null); }}
+              >
+                Import another file
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-limestone/60 px-4 py-3">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-white text-bronze-dark">
+                <FileSpreadsheet className="h-4 w-4" strokeWidth={1.7} />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-charcoal">Download template</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-stone">
+                  Columns: courseCode, courseName, description, units, type, yearLevel, department
+                </p>
+              </div>
             </div>
-            <button onClick={downloadTemplate} className="btn-secondary flex items-center gap-2 shrink-0">
-              <HiDownload className="w-4 h-4" /> Template
-            </button>
+            <Button variant="secondary" size="sm" icon={Download} onClick={downloadTemplate}>
+              Template
+            </Button>
           </div>
 
-          {/* Drop zone */}
           {!importResult && (
             <div
               onDragOver={e => { e.preventDefault(); setDragOver(true); }}
               onDragLeave={() => setDragOver(false)}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
-              className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors
-                ${dragOver ? 'border-blue-400 bg-blue-500/10' : 'border-slate-600 hover:border-slate-500 hover:bg-slate-700/30'}`}
+              className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors duration-150 ${
+                dragOver
+                  ? 'border-bronze bg-bronze-pale/60'
+                  : 'border-line-strong bg-white hover:border-bronze hover:bg-limestone/60'
+              }`}
             >
-              <HiUpload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-              <p className="text-sm text-slate-300 font-medium">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-limestone text-bronze-dark">
+                <Upload className="h-5 w-5" strokeWidth={1.7} />
+              </span>
+              <p className="mt-3 text-sm font-semibold text-charcoal">
                 {csvRows.length > 0 ? `${csvRows.length} rows loaded` : 'Drop your CSV here or click to browse'}
               </p>
-              <p className="text-xs text-slate-500 mt-1">.csv files only</p>
+              <p className="mt-1 text-xs text-stone">.csv files only</p>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -412,89 +611,73 @@ export default function CoursesPage() {
             </div>
           )}
 
-          {/* Preview table */}
           {csvRows.length > 0 && !importResult && (
             <div>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-                Preview — {csvRows.length} rows
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-stone">
+                Preview · {csvRows.length} rows
               </p>
-              <div className="overflow-auto max-h-52 rounded-lg border border-slate-700">
-                <table className="w-full text-xs">
-                  <thead className="bg-slate-700/60 sticky top-0">
-                    <tr>
-                      {Object.keys(csvRows[0]).map(h => (
-                        <th key={h} className="px-3 py-2 text-left text-slate-300 font-semibold whitespace-nowrap">{h}</th>
-                      ))}
-                    </tr>
+              <TableShell className="max-h-52 overflow-auto">
+                <Table className="text-xs">
+                  <thead>
+                    <Tr className="hover:bg-transparent">
+                      {Object.keys(csvRows[0]).map(h => <Th key={h}>{h}</Th>)}
+                    </Tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-700/50">
+                  <tbody>
                     {csvRows.map((row, i) => (
-                      <tr key={i} className="hover:bg-slate-700/30">
+                      <Tr key={i}>
                         {Object.values(row).map((v, j) => (
-                          <td key={j} className="px-3 py-1.5 text-slate-300 whitespace-nowrap">{v || '—'}</td>
+                          <Td key={j} className="whitespace-nowrap text-xs text-stone">{v || '—'}</Td>
                         ))}
-                      </tr>
+                      </Tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+                </Table>
+              </TableShell>
             </div>
           )}
 
-          {/* Import result */}
           {importResult && (
             <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="bg-green-500/10 border border-green-500/30 rounded-lg p-3 text-center">
-                  <p className="text-2xl font-bold text-green-400">{importResult.created}</p>
-                  <p className="text-xs text-green-300 mt-0.5">Created</p>
-                </div>
-                <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3 text-center">
-                  <p className="text-2xl font-bold text-yellow-400">{importResult.skipped}</p>
-                  <p className="text-xs text-yellow-300 mt-0.5">Skipped (duplicate)</p>
-                </div>
-                <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-center">
-                  <p className="text-2xl font-bold text-red-400">{importResult.errors.length}</p>
-                  <p className="text-xs text-red-300 mt-0.5">Errors</p>
-                </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {[
+                  { label: 'Created', value: importResult.created, className: 'border-line bg-sage/40 text-sage-ink', icon: Check },
+                  { label: 'Skipped (duplicate)', value: importResult.skipped, className: 'border-line bg-ochre/40 text-ochre-ink', icon: null },
+                  { label: 'Errors', value: importResult.errors.length, className: 'border-line bg-terracotta/40 text-terracotta-ink', icon: AlertTriangle },
+                ].map(({ label, value, className, icon: Icon }) => (
+                  <div key={label} className={`rounded-lg border px-4 py-3 text-center ${className}`}>
+                    <div className="flex items-center justify-center gap-1.5">
+                      {Icon && <Icon className="h-4 w-4" strokeWidth={1.8} />}
+                      <span className="font-display text-3xl leading-none tabular-nums">{value}</span>
+                    </div>
+                    <p className="mt-2 text-xs font-semibold">{label}</p>
+                  </div>
+                ))}
               </div>
               {importResult.errors.length > 0 && (
-                <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 max-h-32 overflow-y-auto">
-                  <p className="text-xs font-semibold text-red-400 mb-1">Errors:</p>
+                <div className="max-h-32 overflow-y-auto rounded-md border border-line bg-terracotta/20 px-4 py-3">
+                  <p className="mb-1 text-xs font-semibold text-terracotta-ink">Errors</p>
                   {importResult.errors.map((e, i) => (
-                    <p key={i} className="text-xs text-red-300">{e.row}: {e.reason}</p>
+                    <p key={i} className="text-xs leading-relaxed text-charcoal">{e.row}: {e.reason}</p>
                   ))}
                 </div>
               )}
             </div>
           )}
-
-          <div className="flex gap-3 pt-1">
-            <button onClick={closeImportModal} className="btn-secondary flex-1">
-              {importResult ? 'Close' : 'Cancel'}
-            </button>
-            {csvRows.length > 0 && !importResult && (
-              <button
-                onClick={handleImport}
-                disabled={importing}
-                className="btn-primary flex-1 flex items-center justify-center gap-2 disabled:opacity-60"
-              >
-                {importing ? (
-                  <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Importing...</>
-                ) : (
-                  <><HiUpload className="w-4 h-4" /> Import {csvRows.length} Courses</>
-                )}
-              </button>
-            )}
-            {importResult && (
-              <button onClick={() => { setCsvRows([]); setImportResult(null); }} className="btn-primary flex-1">
-                Import Another File
-              </button>
-            )}
-          </div>
         </div>
       </Modal>
 
-    </div>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Delete course"
+        message={deleteTarget
+          ? `Delete ${deleteTarget.courseCode} — ${deleteTarget.courseName}? This action cannot be undone.`
+          : ''}
+        confirmLabel="Delete course"
+        loading={deleting}
+      />
+    </>
   );
 }

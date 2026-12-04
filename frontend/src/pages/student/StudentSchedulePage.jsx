@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { HiPrinter } from 'react-icons/hi';
+import { CalendarDays, MapPin, Printer, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import PageHeader from '../../components/PageHeader';
+import { PageHeader, Badge, EmptyState, SkeletonRows } from '../../components/ui';
 import api from '../../utils/api';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-const dayColors = {
-  Monday: 'border-l-blue-500',
-  Tuesday: 'border-l-green-500',
-  Wednesday: 'border-l-purple-500',
-  Thursday: 'border-l-orange-500',
-  Friday: 'border-l-pink-500',
-  Saturday: 'border-l-yellow-500',
-  Sunday: 'border-l-red-500',
+const time = (value) => {
+  if (!value) return '—';
+  const [h, m] = value.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m || 0).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 };
 
 export default function StudentSchedulePage() {
@@ -24,63 +20,109 @@ export default function StudentSchedulePage() {
 
   useEffect(() => {
     api.get('/schedules/my-schedule')
-      .then(({ data }) => setSchedules(data))
-      .catch(console.error)
+      .then(({ data }) => setSchedules(Array.isArray(data) ? data : []))
+      .catch(() => setSchedules([]))
       .finally(() => setLoading(false));
   }, []);
 
   const grouped = DAYS.reduce((acc, day) => {
-    acc[day] = schedules.filter((s) => s.day === day);
+    acc[day] = schedules.filter((s) => s.day === day).sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
     return acc;
   }, {});
 
-  if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500" /></div>;
+  const activeDays = DAYS.filter((day) => grouped[day].length > 0);
+
+  if (loading) {
+    return (
+      <div className="surface p-6">
+        <SkeletonRows rows={8} />
+      </div>
+    );
+  }
 
   return (
     <div>
       <PageHeader
         title="My Schedule"
-        subtitle="Your weekly class schedule"
+        description="Your weekly class schedule, arranged by day."
         action={
-          <button onClick={() => navigate('/print/study-load')} className="btn-secondary flex items-center gap-2">
-            <HiPrinter className="w-4 h-4" /> Print Study Load
+          <button onClick={() => navigate('/print/study-load')} className="btn-secondary">
+            <Printer className="h-4 w-4" /> Print study load
           </button>
         }
       />
 
       {schedules.length === 0 ? (
-        <div className="card text-center py-16 text-slate-400">No schedules found. Contact admin to enroll in courses.</div>
+        <div className="surface">
+          <EmptyState
+            icon={CalendarDays}
+            title="No schedules found"
+            description="Contact admin to enroll in courses. Your timetable will appear here once it is set."
+          />
+        </div>
       ) : (
-        <div className="space-y-6">
-          {DAYS.map((day) => {
+        <div className="space-y-5">
+          {DAYS.map((day, index) => {
             if (grouped[day].length === 0) return null;
             return (
-              <motion.div key={day} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-                <h2 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">{day}</h2>
-                <div className="space-y-3">
-                  {grouped[day].map((s) => (
-                    <div key={s._id} className={`card border-l-4 ${dayColors[day]} hover:border-slate-600 transition-colors`}>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-semibold text-slate-100">{s.course?.courseName}</p>
-                          <p className="text-sm text-slate-400 mt-0.5">{s.course?.courseCode} • {s.course?.units} units</p>
+              <motion.section
+                key={day}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, delay: index * 0.04, ease: [0.22, 1, 0.36, 1] }}
+                className="surface overflow-hidden"
+              >
+                <div className="grid md:grid-cols-[170px_1fr]">
+                  <div className="border-b border-line px-6 py-4 md:border-b-0 md:border-r">
+                    <h2 className="font-display text-lg leading-none text-charcoal">{day}</h2>
+                    <p className="mt-1.5 text-xs text-stone">
+                      {grouped[day].length} session{grouped[day].length === 1 ? '' : 's'}
+                    </p>
+                  </div>
+
+                  <ul className="divide-y divide-line/70">
+                    {grouped[day].map((s) => (
+                      <li key={s._id} className="flex flex-wrap items-start gap-4 px-6 py-4 sm:flex-nowrap sm:items-center">
+                        <div className="w-full shrink-0 sm:w-40">
+                          <p className="text-sm font-semibold tabular-nums text-charcoal">
+                            {time(s.startTime)} – {time(s.endTime)}
+                          </p>
                         </div>
-                        <div className="text-right">
-                          <p className="text-sm font-medium text-slate-200">{s.startTime} – {s.endTime}</p>
-                          <p className="text-xs text-slate-400">{s.room || 'TBA'}</p>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate text-sm font-semibold text-charcoal">
+                              {s.course?.courseCode || 'Course'} · {s.course?.courseName || 'Untitled'}
+                            </p>
+                            {s.course?.type === 'laboratory' && <Badge tone="mist">Laboratory</Badge>}
+                            {s.course?.units ? <Badge tone="bronze">{s.course.units} units</Badge> : null}
+                          </div>
+
+                          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone">
+                            <span className="inline-flex items-center gap-1.5">
+                              <MapPin className="h-3.5 w-3.5 text-bronze-dark" />{s.room || 'Room TBA'}
+                            </span>
+                            {s.course?.faculty && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <UserRound className="h-3.5 w-3.5 text-bronze-dark" />
+                                {s.course.faculty.firstName} {s.course.faculty.lastName}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                      {s.course?.faculty && (
-                        <p className="text-xs text-slate-500 mt-2">
-                          Instructor: {s.course.faculty.firstName} {s.course.faculty.lastName}
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </motion.div>
+              </motion.section>
             );
           })}
+
+          {activeDays.length === 0 && (
+            <div className="surface">
+              <EmptyState icon={CalendarDays} title="No scheduled sessions" description="Your enrolled courses have no timetable entries yet." />
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -1,13 +1,31 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { HiPlus, HiPencil, HiTrash, HiSpeakerphone } from 'react-icons/hi';
-import PageHeader from '../../components/PageHeader';
-import Modal from '../../components/Modal';
+import { Megaphone, Pencil, Pin, Plus, Trash2, Users } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  EmptyState,
+  Field,
+  IconButton,
+  Input,
+  Modal,
+  PageHeader,
+  SkeletonRows,
+  Textarea,
+} from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 
-const emptyForm = { title: '', content: '', targetRoles: ['admin', 'faculty', 'student'], isPinned: false };
+const ROLES = ['admin', 'faculty', 'student'];
+
+const ROLE_TONES = { admin: 'bronze', faculty: 'sage', student: 'mist' };
+
+const ROLE_LABELS = { admin: 'Administrators', faculty: 'Faculty', student: 'Students' };
+
+const emptyForm = { title: '', content: '', targetRoles: [...ROLES], isPinned: false };
 
 export default function AnnouncementsPage() {
   const { user } = useAuth();
@@ -16,13 +34,18 @@ export default function AnnouncementsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editAnn, setEditAnn] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const canManage = user?.role === 'admin' || user?.role === 'faculty';
+  const canEdit = (a) =>
+    canManage && (user?.role === 'admin' || a.author?._id === user?._id);
 
   const fetchAnnouncements = async () => {
     try {
       const { data } = await api.get('/announcements');
-      setAnnouncements(data);
+      setAnnouncements(Array.isArray(data) ? data : []);
     } catch (err) {
       toast.error('Failed to load announcements');
     } finally {
@@ -30,13 +53,30 @@ export default function AnnouncementsPage() {
     }
   };
 
-  useEffect(() => { fetchAnnouncements(); }, []);
+  useEffect(() => {
+    fetchAnnouncements();
+  }, []);
 
-  const openCreate = () => { setEditAnn(null); setForm(emptyForm); setModalOpen(true); };
-  const openEdit = (a) => { setEditAnn(a); setForm({ title: a.title, content: a.content, targetRoles: a.targetRoles, isPinned: a.isPinned }); setModalOpen(true); };
+  const openCreate = () => {
+    setEditAnn(null);
+    setForm(emptyForm);
+    setModalOpen(true);
+  };
+
+  const openEdit = (a) => {
+    setEditAnn(a);
+    setForm({
+      title: a.title,
+      content: a.content,
+      targetRoles: a.targetRoles?.length ? a.targetRoles : [...ROLES],
+      isPinned: Boolean(a.isPinned),
+    });
+    setModalOpen(true);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSaving(true);
     try {
       if (editAnn) {
         await api.put(`/announcements/${editAnn._id}`, form);
@@ -49,123 +89,241 @@ export default function AnnouncementsPage() {
       fetchAnnouncements();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Operation failed');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this announcement?')) return;
+  const handleDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
     try {
-      await api.delete(`/announcements/${id}`);
+      await api.delete(`/announcements/${pendingDelete._id}`);
       toast.success('Announcement deleted');
+      setPendingDelete(null);
       fetchAnnouncements();
     } catch (err) {
-      toast.error('Failed to delete');
+      toast.error('Failed to delete announcement');
+    } finally {
+      setDeleting(false);
     }
   };
 
   const toggleRole = (role) => {
-    const roles = form.targetRoles.includes(role)
-      ? form.targetRoles.filter((r) => r !== role)
-      : [...form.targetRoles, role];
-    setForm({ ...form, targetRoles: roles });
+    setForm((prev) => ({
+      ...prev,
+      targetRoles: prev.targetRoles.includes(role)
+        ? prev.targetRoles.filter((r) => r !== role)
+        : [...prev.targetRoles, role],
+    }));
   };
 
+  const sorted = [...announcements].sort(
+    (a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned))
+  );
+
   return (
-    <div>
+    <>
       <PageHeader
         title="Announcements"
-        subtitle="Campus-wide announcements and notices"
+        description="Institution-wide notices, bulletins, and updates."
         action={
           canManage && (
-            <button onClick={openCreate} className="btn-primary flex items-center gap-2">
-              <HiPlus className="w-4 h-4" /> Post Announcement
-            </button>
+            <Button variant="primary" icon={Plus} onClick={openCreate}>
+              Post announcement
+            </Button>
           )
         }
       />
 
       {loading ? (
-        <div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500" /></div>
-      ) : announcements.length === 0 ? (
-        <div className="card text-center py-16">
-          <HiSpeakerphone className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-          <p className="text-slate-400">No announcements yet</p>
+        <div className="surface p-6">
+          <SkeletonRows rows={5} />
+        </div>
+      ) : sorted.length === 0 ? (
+        <div className="surface">
+          <EmptyState
+            icon={Megaphone}
+            title="No announcements yet"
+            description="Notices published to your role will appear here."
+          />
         </div>
       ) : (
         <div className="space-y-4">
-          {announcements.map((a, i) => (
-            <motion.div
+          {sorted.map((a, i) => (
+            <motion.article
               key={a._id}
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
-              className={`card hover:border-slate-600 transition-colors ${a.isPinned ? 'border-yellow-500/30' : ''}`}
+              transition={{ delay: Math.min(i * 0.05, 0.3), duration: 0.3 }}
+              className={`surface p-6 ${a.isPinned ? 'border-bronze/45' : ''}`}
             >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-2">
-                    {a.isPinned && <span className="badge bg-yellow-500/20 text-yellow-300 border border-yellow-500/30">📌 Pinned</span>}
-                    <div className="flex gap-1">
-                      {a.targetRoles.map((r) => (
-                        <span key={r} className={`badge-${r}`}>{r}</span>
-                      ))}
-                    </div>
+              <div className="flex items-start justify-between gap-5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {a.isPinned && (
+                      <span className="badge-bronze">
+                        <Pin className="h-3 w-3" />
+                        Pinned
+                      </span>
+                    )}
+                    {(a.targetRoles || []).map((r) => (
+                      <Badge key={r} tone={ROLE_TONES[r] || 'neutral'}>
+                        {ROLE_LABELS[r] || r}
+                      </Badge>
+                    ))}
+                    <span className="badge-neutral">
+                      <Users className="h-3 w-3" />
+                      {(a.targetRoles || []).length === 3
+                        ? 'Everyone'
+                        : `${(a.targetRoles || []).length} audience`}
+                    </span>
                   </div>
-                  <h3 className="text-base font-semibold text-slate-100 mb-2">{a.title}</h3>
-                  <p className="text-sm text-slate-300 leading-relaxed">{a.content}</p>
-                  <div className="flex items-center gap-3 mt-3 text-xs text-slate-500">
-                    <span>By {a.author?.firstName} {a.author?.lastName}</span>
-                    <span>•</span>
-                    <span>{new Date(a.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+
+                  <h2 className="mt-3 font-display text-xl leading-snug tracking-tight text-charcoal">
+                    {a.title}
+                  </h2>
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-stone">
+                    {a.content}
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-4 text-xs text-stone">
+                    <span className="font-medium text-charcoal">
+                      {a.author?.firstName} {a.author?.lastName}
+                    </span>
+                    <span className="text-stone/50">·</span>
+                    <span>
+                      {new Date(a.createdAt).toLocaleDateString('en-US', {
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                      })}
+                    </span>
+                    {a.updatedAt && a.updatedAt !== a.createdAt && (
+                      <>
+                        <span className="text-stone/50">·</span>
+                        <span>
+                          Updated{' '}
+                          {new Date(a.updatedAt).toLocaleDateString('en-US', {
+                            month: 'long',
+                            day: 'numeric',
+                            year: 'numeric',
+                          })}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
-                {canManage && (user?.role === 'admin' || a.author?._id === user?._id) && (
-                  <div className="flex gap-1 shrink-0">
-                    <button onClick={() => openEdit(a)} className="p-1.5 text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors">
-                      <HiPencil className="w-4 h-4" />
-                    </button>
-                    <button onClick={() => handleDelete(a._id)} className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
-                      <HiTrash className="w-4 h-4" />
-                    </button>
+
+                {canEdit(a) && (
+                  <div className="flex shrink-0 gap-1.5">
+                    <IconButton
+                      icon={Pencil}
+                      label="Edit announcement"
+                      size="sm"
+                      onClick={() => openEdit(a)}
+                    />
+                    <IconButton
+                      icon={Trash2}
+                      label="Delete announcement"
+                      size="sm"
+                      className="hover:border-terracotta/50 hover:text-terracotta-ink"
+                      onClick={() => setPendingDelete(a)}
+                    />
                   </div>
                 )}
               </div>
-            </motion.div>
+            </motion.article>
           ))}
         </div>
       )}
 
-      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editAnn ? 'Edit Announcement' : 'Post Announcement'}>
-        <form onSubmit={handleSubmit} className="space-y-4">
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editAnn ? 'Edit announcement' : 'Post an announcement'}
+        description={
+          editAnn
+            ? 'Update the notice and who can see it.'
+            : 'Compose a notice for the audiences you select.'
+        }
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setModalOpen(false)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button variant="bronze" type="submit" form="announcement-form" loading={saving}>
+              {editAnn ? 'Save changes' : 'Publish'}
+            </Button>
+          </>
+        }
+      >
+        <form id="announcement-form" onSubmit={handleSubmit} className="space-y-5">
+          <Field label="Title" htmlFor="ann-title" required>
+            <Input
+              id="ann-title"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder="Midterm schedule for the department"
+              required
+            />
+          </Field>
+
+          <Field
+            label="Content"
+            htmlFor="ann-content"
+            hint="Line breaks are preserved exactly as typed."
+            required
+          >
+            <Textarea
+              id="ann-content"
+              rows={6}
+              value={form.content}
+              onChange={(e) => setForm({ ...form, content: e.target.value })}
+              className="whitespace-pre-wrap"
+              placeholder="Write the notice…"
+              required
+            />
+          </Field>
+
           <div>
-            <label className="label">Title</label>
-            <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-field" required />
-          </div>
-          <div>
-            <label className="label">Content</label>
-            <textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-field" rows={4} required />
-          </div>
-          <div>
-            <label className="label">Visible To</label>
-            <div className="flex gap-3">
-              {['admin', 'faculty', 'student'].map((role) => (
-                <label key={role} className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={form.targetRoles.includes(role)} onChange={() => toggleRole(role)} className="w-4 h-4 rounded" />
-                  <span className="text-sm text-slate-300 capitalize">{role}</span>
-                </label>
+            <span className="field-label">Visible to</span>
+            <div className="flex flex-wrap gap-x-6 gap-y-3 rounded-md border border-line bg-limestone/50 px-4 py-3">
+              {ROLES.map((role) => (
+                <Checkbox
+                  key={role}
+                  checked={form.targetRoles.includes(role)}
+                  onChange={() => toggleRole(role)}
+                  label={ROLE_LABELS[role]}
+                />
               ))}
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <input type="checkbox" id="isPinned" checked={form.isPinned} onChange={(e) => setForm({ ...form, isPinned: e.target.checked })} className="w-4 h-4 rounded" />
-            <label htmlFor="isPinned" className="text-sm text-slate-300">Pin this announcement</label>
-          </div>
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary flex-1">Cancel</button>
-            <button type="submit" className="btn-primary flex-1">{editAnn ? 'Update' : 'Post'}</button>
+
+          <div className="rounded-md border border-line bg-limestone/50 px-4 py-3">
+            <Checkbox
+              checked={form.isPinned}
+              onChange={(checked) => setForm({ ...form, isPinned: checked })}
+              label="Pin this announcement"
+              description="Pinned notices stay at the top of the feed for every audience."
+            />
           </div>
         </form>
       </Modal>
-    </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={handleDelete}
+        title="Delete this announcement?"
+        message={
+          pendingDelete
+            ? `"${pendingDelete.title}" will be removed for all audiences. This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete"
+        loading={deleting}
+      />
+    </>
   );
 }

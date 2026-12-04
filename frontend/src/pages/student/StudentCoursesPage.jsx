@@ -1,8 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import { BookOpen, Building2, GraduationCap, UserRound } from 'lucide-react';
+import {
+  Badge,
+  EmptyState,
+  PageHeader,
+  SkeletonRows,
+} from '../../components/ui';
 import api from '../../utils/api';
-import PageHeader from '../../components/PageHeader';
-import { HiAcademicCap, HiUser, HiClock } from 'react-icons/hi';
 
 export default function StudentCoursesPage() {
   const [courses, setCourses] = useState([]);
@@ -16,74 +21,63 @@ export default function StudentCoursesPage() {
   }, []);
 
   return (
-    <div className="space-y-6">
+    <>
       <PageHeader
-        title="My Courses"
-        subtitle={`You are enrolled in ${courses.length} course${courses.length !== 1 ? 's' : ''}`}
+        title="My courses"
+        description={`You are enrolled in ${courses.length} course${courses.length !== 1 ? 's' : ''}`}
       />
 
       {loading ? (
-        <div className="flex items-center justify-center h-48">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500" />
-        </div>
+        <div className="surface p-6"><SkeletonRows rows={6} /></div>
       ) : courses.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-48 text-slate-500">
-          <HiAcademicCap className="w-12 h-12 mb-3 opacity-40" />
-          <p className="text-sm">You are not enrolled in any courses yet.</p>
+        <div className="surface">
+          <EmptyState
+            icon={GraduationCap}
+            title="No courses yet"
+            description="You are not enrolled in any courses yet."
+          />
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {courses.map((course, i) => (
-            <motion.div
+            <motion.article
               key={course._id}
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
-              className="bg-slate-800 border border-slate-700/50 rounded-xl p-5 hover:border-blue-500/40 transition-colors"
+              transition={{ delay: i * 0.05, duration: 0.3 }}
+              className="surface-interactive flex flex-col p-5"
             >
-              {/* Header */}
-              <div className="flex items-start justify-between mb-3">
-                <div className="w-10 h-10 bg-blue-500/10 rounded-lg flex items-center justify-center shrink-0">
-                  <HiAcademicCap className="w-5 h-5 text-blue-400" />
-                </div>
-                <span className="text-xs font-semibold bg-blue-500/10 text-blue-400 px-2 py-1 rounded-full">
-                  {course.units} unit{course.units !== 1 ? 's' : ''}
+              <div className="flex items-start justify-between gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-line bg-limestone text-bronze-dark">
+                  <BookOpen className="h-5 w-5" strokeWidth={1.7} />
                 </span>
+                <Badge tone="bronze">{course.units} unit{course.units !== 1 ? 's' : ''}</Badge>
               </div>
 
-              {/* Course info */}
-              <p className="text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1">
+              <p className="mt-4 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-bronze-dark">
                 {course.courseCode}
               </p>
-              <h3 className="text-sm font-semibold text-slate-100 mb-1 leading-snug">
-                {course.courseName}
-              </h3>
+              <h2 className="mt-1 text-base font-semibold leading-snug text-charcoal">{course.courseName}</h2>
               {course.description && (
-                <p className="text-xs text-slate-500 mb-3 line-clamp-2">{course.description}</p>
+                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-stone">{course.description}</p>
               )}
 
-              {/* Footer */}
-              <div className="border-t border-slate-700/50 pt-3 space-y-1.5">
-                {course.faculty ? (
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-                    <HiUser className="w-3.5 h-3.5 shrink-0" />
-                    <span>{course.faculty.firstName} {course.faculty.lastName}</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 text-xs text-slate-600">
-                    <HiUser className="w-3.5 h-3.5 shrink-0" />
-                    <span>No instructor assigned</span>
-                  </div>
-                )}
-                <div className="flex items-center gap-2 text-xs text-slate-400">
-                  <HiClock className="w-3.5 h-3.5 shrink-0" />
-                  <span>{course.department || 'General'}</span>
-                </div>
+              <div className="mt-4 space-y-2 border-t border-line pt-4 text-xs text-stone">
+                <p className={`flex items-center gap-2 ${course.faculty ? '' : 'text-stone/70'}`}>
+                  <UserRound className="h-3.5 w-3.5 shrink-0 text-bronze-dark" strokeWidth={1.7} />
+                  {course.faculty
+                    ? `${course.faculty.firstName} ${course.faculty.lastName}`
+                    : 'No instructor assigned'}
+                </p>
+                <p className="flex items-center gap-2">
+                  <Building2 className="h-3.5 w-3.5 shrink-0 text-bronze-dark" strokeWidth={1.7} />
+                  {course.department || 'General'}
+                </p>
               </div>
-            </motion.div>
+            </motion.article>
           ))}
         </div>
       )}
-    </div>
+    </>
   );
 }

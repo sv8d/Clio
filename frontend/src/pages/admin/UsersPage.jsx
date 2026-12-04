@@ -1,18 +1,54 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { HiPlus, HiPencil, HiTrash, HiSearch, HiShieldCheck, HiLockClosed, HiCog } from 'react-icons/hi';
-import PageHeader from '../../components/PageHeader';
-import Modal from '../../components/Modal';
+import {
+  AlertCircle,
+  Eye,
+  GraduationCap,
+  Info,
+  LockKeyhole,
+  Pencil,
+  Plus,
+  SearchX,
+  Settings2,
+  Shield,
+  ShieldCheck,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Definition,
+  EmptyState,
+  Field,
+  IconButton,
+  Input,
+  Modal,
+  PageHeader,
+  SearchInput,
+  Select,
+  SkeletonRows,
+  Table,
+  TableEmpty,
+  TableShell,
+  Td,
+  Th,
+  Tr,
+} from '../../components/ui';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 
 const ALL_PERMISSIONS = [
-  { key: 'users',         label: 'User Management' },
-  { key: 'courses',       label: 'Courses' },
-  { key: 'schedules',     label: 'Schedules' },
+  { key: 'users', label: 'User Management' },
+  { key: 'courses', label: 'Courses' },
+  { key: 'schedules', label: 'Schedules' },
   { key: 'lab-schedules', label: 'Lab Schedules' },
-  { key: 'attendance',    label: 'Attendance' },
+  { key: 'attendance', label: 'Attendance' },
   { key: 'announcements', label: 'Announcements' },
 ];
 
@@ -24,29 +60,34 @@ const emptyForm = {
   isActive: true, permissions: [],
 };
 
+function roleBadge(user) {
+  if (user.isSuperAdmin) return <Badge tone="bronze" icon={ShieldCheck}>Super Admin</Badge>;
+  if (user.role === 'admin') return <Badge tone="mist" icon={Shield}>Sub-Admin</Badge>;
+  if (user.role === 'faculty') return <Badge tone="sage">Faculty</Badge>;
+  return <Badge tone="neutral" icon={GraduationCap}>Student</Badge>;
+}
+
 export default function UsersPage() {
+  const navigate = useNavigate();
   const { user: currentUser } = useAuth();
-  const isSuperAdmin = currentUser?.isSuperAdmin;
+  const isSuperAdmin = Boolean(currentUser?.isSuperAdmin);
 
   const [users, setUsers] = useState([]);
-  const [filtered, setFiltered] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [detailUser, setDetailUser] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [editUser, setEditUser] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
-
-  // Settings state
   const [prefix, setPrefix] = useState('UC');
-  const [prefixInput, setPrefixInput] = useState('UC');
 
   const fetchUsers = async () => {
     try {
       const { data } = await api.get('/users');
       setUsers(data);
-      setFiltered(data);
     } catch (err) {
       toast.error('Failed to load users');
     } finally {
@@ -54,48 +95,58 @@ export default function UsersPage() {
     }
   };
 
-  const fetchSettings = async () => {
-    try {
-      const { data } = await api.get('/settings');
-      setPrefix(data.studentIdPrefix);
-      setPrefixInput(data.studentIdPrefix);
-    } catch {}
-  };
-
-  useEffect(() => { fetchUsers(); fetchSettings(); }, []);
-
   useEffect(() => {
+    fetchUsers();
+    api.get('/settings')
+      .then(({ data }) => setPrefix(data.studentIdPrefix))
+      .catch(() => {});
+  }, []);
+
+  const filtered = useMemo(() => {
     let result = users;
-    if (search) result = result.filter(u =>
-      `${u.firstName} ${u.lastName} ${u.email} ${u.studentId || ''}`.toLowerCase().includes(search.toLowerCase())
-    );
-    if (roleFilter === 'subadmin') result = result.filter(u => u.role === 'admin' && !u.isSuperAdmin);
-    else if (roleFilter === 'superadmin') result = result.filter(u => u.isSuperAdmin);
-    else if (roleFilter) result = result.filter(u => u.role === roleFilter);
-    setFiltered(result);
+    if (search) {
+      result = result.filter((u) =>
+        `${u.firstName} ${u.lastName} ${u.email} ${u.studentId || ''}`.toLowerCase().includes(search.toLowerCase())
+      );
+    }
+    if (roleFilter === 'subadmin') result = result.filter((u) => u.role === 'admin' && !u.isSuperAdmin);
+    else if (roleFilter === 'superadmin') result = result.filter((u) => u.isSuperAdmin);
+    else if (roleFilter) result = result.filter((u) => u.role === roleFilter);
+    return result;
   }, [search, roleFilter, users]);
 
-  // Counts for category tabs
-  const counts = {
-    all:        users.length,
-    student:    users.filter(u => u.role === 'student').length,
-    faculty:    users.filter(u => u.role === 'faculty').length,
-    subadmin:   users.filter(u => u.role === 'admin' && !u.isSuperAdmin).length,
-    superadmin: users.filter(u => u.isSuperAdmin).length,
-  };
+  const counts = useMemo(() => ({
+    all: users.length,
+    student: users.filter((u) => u.role === 'student').length,
+    faculty: users.filter((u) => u.role === 'faculty').length,
+    subadmin: users.filter((u) => u.role === 'admin' && !u.isSuperAdmin).length,
+    superadmin: users.filter((u) => u.isSuperAdmin).length,
+  }), [users]);
+
+  const tabs = [
+    { key: '', label: 'All', count: counts.all },
+    { key: 'student', label: 'Students', count: counts.student },
+    { key: 'faculty', label: 'Faculty', count: counts.faculty },
+    { key: 'subadmin', label: 'Sub-Admin', count: counts.subadmin },
+    ...(isSuperAdmin ? [{ key: 'superadmin', label: 'Super Admin', count: counts.superadmin }] : []),
+  ];
+
+  const canEdit = (u) => !u.isSuperAdmin || isSuperAdmin;
+  const canDelete = (u) => !u.isSuperAdmin && (isSuperAdmin || u.role !== 'admin');
 
   const openCreate = () => { setEditUser(null); setForm(emptyForm); setModalOpen(true); };
   const openEdit = (u) => {
     setEditUser(u);
     setForm({ ...u, password: '', yearLevel: u.yearLevel ?? '', phone: u.phone ?? '', permissions: u.permissions || [] });
+    setDetailUser(null);
     setModalOpen(true);
   };
 
   const togglePermission = (key) => {
-    setForm(prev => ({
+    setForm((prev) => ({
       ...prev,
       permissions: prev.permissions.includes(key)
-        ? prev.permissions.filter(p => p !== key)
+        ? prev.permissions.filter((p) => p !== key)
         : [...prev.permissions, key],
     }));
   };
@@ -120,430 +171,385 @@ export default function UsersPage() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this user?')) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await api.delete(`/users/${id}`);
+      await api.delete(`/users/${deleteTarget._id}`);
       toast.success('User deleted');
+      setDeleteTarget(null);
       fetchUsers();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to delete user');
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const handleSavePrefix = async () => {
-    try {
-      await api.put('/settings', { studentIdPrefix: prefixInput });
-      setPrefix(prefixInput.toUpperCase());
-      toast.success('Prefix updated');
-      setSettingsOpen(false);
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to update prefix');
-    }
-  };
-
-  const getRoleBadge = (u) => {
-    if (u.role === 'admin') {
-      if (u.isSuperAdmin) return (
-        <span className="inline-flex items-center gap-1 badge bg-yellow-500/20 text-yellow-300 border-yellow-500/30">
-          <HiShieldCheck className="w-3 h-3" /> Super Admin
-        </span>
-      );
-      return (
-        <span className="inline-flex items-center gap-1 badge bg-blue-500/20 text-blue-300 border-blue-500/30">
-          <HiLockClosed className="w-3 h-3" /> Sub-Admin
-        </span>
-      );
-    }
-    return <span className={`badge-${u.role}`}>{u.role}</span>;
-  };
+  const clearFilters = () => { setSearch(''); setRoleFilter(''); };
 
   return (
-    <div>
+    <>
       <PageHeader
-        title="User Management"
-        subtitle="Manage all campus users"
+        title="User Directory"
+        description="People, roles and access across the institution."
         action={
-          <div className="flex gap-2">
+          <>
             {isSuperAdmin && (
-              <button
-                onClick={() => setSettingsOpen(true)}
-                className="btn-secondary flex items-center gap-2"
-                title="Student ID Settings"
-              >
-                <HiCog className="w-4 h-4" />
-                <span className="text-xs font-mono text-slate-300">{prefix}-####</span>
-              </button>
+              <Button variant="secondary" icon={Settings2} onClick={() => navigate('/admin/settings')}>
+                <span>ID format</span>
+                <span className="font-mono text-xs text-bronze-dark">{prefix}-####</span>
+              </Button>
             )}
-            <button onClick={openCreate} className="btn-primary flex items-center gap-2">
-              <HiPlus className="w-4 h-4" /> Add User
-            </button>
-          </div>
+            <Button variant="bronze" icon={Plus} onClick={openCreate}>Add user</Button>
+          </>
         }
       />
 
-      {/* Category tabs + search */}
-      <div className="flex flex-wrap items-center gap-3 mb-6">
-        {/* Role tabs */}
-        <div className="flex gap-1 bg-slate-800 border border-slate-700 rounded-lg p-1">
-          {[
-            { key: '',           label: 'All',        count: counts.all },
-            { key: 'student',    label: 'Students',   count: counts.student },
-            { key: 'faculty',    label: 'Faculty',    count: counts.faculty },
-            { key: 'subadmin',   label: 'Sub-Admin',  count: counts.subadmin },
-            ...(isSuperAdmin ? [{ key: 'superadmin', label: 'Super Admin', count: counts.superadmin }] : []),
-          ].map(tab => (
-            <button
-              key={tab.key}
-              onClick={() => setRoleFilter(tab.key)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors
-                ${roleFilter === tab.key
-                  ? 'bg-blue-600 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700'
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-line bg-white p-1">
+          {tabs.map((tab) => {
+            const active = roleFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setRoleFilter(tab.key)}
+                className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+                  active ? 'bg-charcoal text-white' : 'text-stone hover:bg-limestone hover:text-charcoal'
                 }`}
-            >
-              {tab.label}
-              <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold
-                ${roleFilter === tab.key ? 'bg-blue-500/50 text-blue-100' : 'bg-slate-700 text-slate-400'}`}>
-                {tab.count}
-              </span>
-            </button>
-          ))}
+              >
+                {tab.label}
+                <span className={`rounded px-1.5 py-0.5 text-[10px] tabular-nums ${
+                  active ? 'bg-white/15 text-white' : 'bg-sand text-stone'
+                }`}>{tab.count}</span>
+              </button>
+            );
+          })}
         </div>
-
-        {/* Search */}
-        <div className="relative flex-1 max-w-xs ml-auto">
-          <HiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-          <input
+        <div className="flex items-center gap-3">
+          <span className="hidden text-xs text-stone sm:inline">{filtered.length} {filtered.length === 1 ? 'person' : 'people'}</span>
+          <SearchInput
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="input-field pl-9 py-2"
-            placeholder="Search users..."
+            onChange={setSearch}
+            placeholder="Search name, email or ID"
+            className="w-full sm:w-72"
           />
         </div>
       </div>
 
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="card p-0 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-slate-700/50 border-b border-slate-700">
-              <tr>
-                <th className="table-header">Name</th>
-                <th className="table-header">Email</th>
-                <th className="table-header">Role</th>
-                <th className="table-header">Department</th>
-                <th className="table-header">Student ID</th>
-                <th className="table-header">Year</th>
-                <th className="table-header">Phone</th>
-                <th className="table-header">Status</th>
-                <th className="table-header">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-700/50">
-              {loading ? (
-                <tr><td colSpan={9} className="text-center py-8 text-slate-400">Loading...</td></tr>
-              ) : filtered.length === 0 ? (
-                <tr><td colSpan={9} className="text-center py-8 text-slate-400">No users found</td></tr>
-              ) : filtered.map((u) => (
-                <motion.tr
-                  key={u._id}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="hover:bg-slate-700/30 transition-colors"
-                >
-                  <td className="table-cell">
-                    <div className="flex items-center gap-3">
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0
-                        ${u.isSuperAdmin
-                          ? 'bg-gradient-to-br from-yellow-500 to-orange-500'
-                          : u.role === 'admin'
-                            ? 'bg-gradient-to-br from-blue-500 to-cyan-500'
-                            : 'bg-gradient-to-br from-blue-500 to-purple-600'
-                        }`}
-                      >
-                        <span className="text-white text-xs font-semibold">
-                          {u.firstName[0]}{u.lastName[0]}
-                        </span>
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
+        <TableShell>
+          {loading ? (
+            <div className="p-6"><SkeletonRows rows={6} /></div>
+          ) : users.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="The directory is empty"
+              description="Add the first account to start building the institutional directory."
+              action={<Button variant="secondary" icon={Plus} onClick={openCreate}>Add user</Button>}
+            />
+          ) : (
+            <Table>
+              <thead>
+                <Tr className="hover:bg-transparent">
+                  <Th>Person</Th>
+                  <Th>Role</Th>
+                  <Th>Department</Th>
+                  <Th>Year</Th>
+                  <Th>Student ID</Th>
+                  <Th>Status</Th>
+                  <Th className="text-right">Actions</Th>
+                </Tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <TableEmpty colSpan={7} message="No people match the current search or role filter." />
+                ) : filtered.map((u) => (
+                  <Tr key={u._id}>
+                    <Td>
+                      <div className="flex items-center gap-3">
+                        <Avatar firstName={u.firstName} lastName={u.lastName} size={36} />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-charcoal">{u.firstName} {u.lastName}</p>
+                          <p className="truncate text-xs text-stone">{u.email}</p>
+                        </div>
                       </div>
-                      <span className="font-medium text-slate-100">{u.firstName} {u.lastName}</span>
-                    </div>
-                  </td>
-                  <td className="table-cell">{u.email}</td>
-                  <td className="table-cell">{getRoleBadge(u)}</td>
-                  <td className="table-cell">{u.department || '—'}</td>
-                  <td className="table-cell font-mono text-xs">{u.studentId || '—'}</td>
-                  <td className="table-cell">
-                    {u.yearLevel ? (
-                      <span className="badge bg-indigo-500/20 text-indigo-300 border-indigo-500/30">
-                        {YEAR_LABELS[u.yearLevel]}
-                      </span>
-                    ) : '—'}
-                  </td>
-                  <td className="table-cell text-xs">{u.phone || '—'}</td>
-                  <td className="table-cell">
-                    <span className={`badge ${u.isActive
-                      ? 'bg-green-500/20 text-green-300 border-green-500/30'
-                      : 'bg-red-500/20 text-red-300 border-red-500/30'}`}
-                    >
-                      {u.isActive ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td className="table-cell">
-                    <div className="flex items-center gap-2">
-                      {(!u.isSuperAdmin || isSuperAdmin) && (
-                        <button
-                          onClick={() => openEdit(u)}
-                          className="p-1.5 text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
-                        >
-                          <HiPencil className="w-4 h-4" />
-                        </button>
-                      )}
-                      {!u.isSuperAdmin && (isSuperAdmin || u.role !== 'admin') && (
-                        <button
-                          onClick={() => handleDelete(u._id)}
-                          className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
-                        >
-                          <HiTrash className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </motion.tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    </Td>
+                    <Td>{roleBadge(u)}</Td>
+                    <Td className="text-sm text-stone">{u.department || '—'}</Td>
+                    <Td className="text-sm text-stone">{u.yearLevel ? YEAR_LABELS[u.yearLevel] : '—'}</Td>
+                    <Td className="font-mono text-xs text-stone">{u.studentId || '—'}</Td>
+                    <Td>
+                      <Badge tone={u.isActive ? 'sage' : 'terracotta'}>{u.isActive ? 'Active' : 'Inactive'}</Badge>
+                    </Td>
+                    <Td>
+                      <div className="flex items-center justify-end gap-1">
+                        <IconButton icon={Eye} label="View details" size="sm" onClick={() => setDetailUser(u)} />
+                        {canEdit(u) && (
+                          <IconButton icon={Pencil} label="Edit user" size="sm" onClick={() => openEdit(u)} />
+                        )}
+                        {canDelete(u) && (
+                          <IconButton icon={Trash2} label="Delete user" size="sm" onClick={() => setDeleteTarget(u)} />
+                        )}
+                      </div>
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </TableShell>
+        {!loading && users.length > 0 && filtered.length === 0 && (
+          <div className="mt-4 flex justify-center">
+            <Button variant="ghost" icon={SearchX} onClick={clearFilters}>Clear filters</Button>
+          </div>
+        )}
       </motion.div>
 
-      {/* Student ID Prefix Settings Modal */}
-      <Modal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} title="Student ID Settings">
-        <div className="space-y-4">
-          <p className="text-sm text-slate-400">
-            Set the prefix used when auto-generating student IDs. The system will append a zero-padded counter.
-          </p>
-          <div className="bg-slate-700/40 rounded-lg p-3 text-center">
-            <p className="text-xs text-slate-500 mb-1">Preview</p>
-            <p className="text-2xl font-mono font-bold text-blue-400">
-              {(prefixInput || 'UC').toUpperCase()}-0001
-            </p>
+      <Modal
+        open={Boolean(detailUser)}
+        onClose={() => setDetailUser(null)}
+        title="Account details"
+        description="A read-only view of this directory record."
+        size="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDetailUser(null)}>Close</Button>
+            {detailUser && canEdit(detailUser) && (
+              <Button variant="secondary" icon={Pencil} onClick={() => openEdit(detailUser)}>Edit</Button>
+            )}
+            {detailUser && canDelete(detailUser) && (
+              <Button variant="danger" icon={Trash2} onClick={() => { setDeleteTarget(detailUser); setDetailUser(null); }}>Delete</Button>
+            )}
+          </>
+        }
+      >
+        {detailUser && (
+          <div className="space-y-6">
+            <div className="flex items-center gap-4">
+              <Avatar firstName={detailUser.firstName} lastName={detailUser.lastName} size={48} />
+              <div className="min-w-0">
+                <p className="font-display text-xl leading-tight text-charcoal">{detailUser.firstName} {detailUser.lastName}</p>
+                <p className="truncate text-sm text-stone">{detailUser.email}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {roleBadge(detailUser)}
+              <Badge tone={detailUser.isActive ? 'sage' : 'terracotta'}>{detailUser.isActive ? 'Active' : 'Inactive'}</Badge>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-line pt-5">
+              <Definition label="Department" value={detailUser.department || '—'} />
+              <Definition label="Year level" value={detailUser.yearLevel ? YEAR_LABELS[detailUser.yearLevel] : '—'} />
+              <Definition label="Student ID" value={detailUser.studentId || '—'} />
+              <Definition label="Phone" value={detailUser.phone || '—'} />
+            </dl>
+            {detailUser.role === 'admin' && (
+              <div className="border-t border-line pt-5">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-stone">Permissions</h3>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {detailUser.permissions?.length ? detailUser.permissions.map((key) => (
+                    <Badge key={key} tone="mist">{ALL_PERMISSIONS.find((p) => p.key === key)?.label || key}</Badge>
+                  )) : <span className="text-sm text-stone">Dashboard access only</span>}
+                </div>
+              </div>
+            )}
+            {!canEdit(detailUser) && (
+              <p className="flex items-center gap-2 text-xs text-stone">
+                <LockKeyhole className="h-3.5 w-3.5" /> This account is protected by the institution.
+              </p>
+            )}
           </div>
-          <div>
-            <label className="label">Prefix</label>
-            <input
-              value={prefixInput}
-              onChange={e => setPrefixInput(e.target.value.toUpperCase())}
-              className="input-field font-mono uppercase"
-              placeholder="UC"
-              maxLength={6}
-            />
-            <p className="text-xs text-slate-500 mt-1">Max 6 characters. Existing student IDs are not affected.</p>
-          </div>
-          <div className="flex gap-3 pt-2">
-            <button onClick={() => setSettingsOpen(false)} className="btn-secondary flex-1">Cancel</button>
-            <button onClick={handleSavePrefix} className="btn-primary flex-1">Save</button>
-          </div>
-        </div>
+        )}
       </Modal>
 
-      {/* Create / Edit Modal */}
       <Modal
-        isOpen={modalOpen}
+        open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editUser ? 'Edit User' : 'Create User'}
+        title={editUser ? 'Edit account' : 'Add a person'}
+        description={editUser ? 'Update the details for this account.' : 'Create a new account in the directory.'}
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button variant="bronze" type="submit" form="user-form" icon={editUser ? undefined : Plus}>
+              {editUser ? 'Save changes' : 'Create account'}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="label">First Name</label>
-              <input
+        <form id="user-form" onSubmit={handleSubmit} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="First name" htmlFor="firstName" required>
+              <Input
+                id="firstName"
                 value={form.firstName}
                 onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-                className="input-field" required
+                required
               />
-            </div>
-            <div>
-              <label className="label">Last Name</label>
-              <input
+            </Field>
+            <Field label="Last name" htmlFor="lastName" required>
+              <Input
+                id="lastName"
                 value={form.lastName}
                 onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-                className="input-field" required
+                required
               />
-            </div>
+            </Field>
           </div>
 
-          <div>
-            <label className="label">Email</label>
-            <input
+          <Field label="Email address" htmlFor="email" required>
+            <Input
+              id="email"
               type="email"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="input-field" required
+              required
             />
-          </div>
+          </Field>
 
-          <div>
-            <label className="label">
-              {editUser ? 'New Password (leave blank to keep)' : 'Password'}
-            </label>
-            <input
+          <Field
+            label={editUser ? 'New password' : 'Password'}
+            htmlFor="password"
+            required={!editUser}
+            hint={editUser ? 'Leave blank to keep the current password.' : 'At least 6 characters.'}
+          >
+            <Input
+              id="password"
               type="password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              className="input-field"
               required={!editUser}
               minLength={6}
+              autoComplete="new-password"
             />
-          </div>
+          </Field>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="label">Role</label>
-              <select
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Role" htmlFor="role" required>
+              <Select
+                id="role"
                 value={form.role}
                 onChange={(e) => setForm({ ...form, role: e.target.value, permissions: [] })}
-                className="input-field"
                 disabled={editUser?.isSuperAdmin}
               >
                 <option value="student">Student</option>
                 <option value="faculty">Faculty</option>
-                {isSuperAdmin && <option value="admin">Admin (Sub-Admin)</option>}
-              </select>
-            </div>
-            <div>
-              <label className="label">Department</label>
-              <input
+                {isSuperAdmin && <option value="admin">Sub-Admin</option>}
+              </Select>
+            </Field>
+            <Field label="Department" htmlFor="department">
+              <Input
+                id="department"
                 value={form.department}
                 onChange={(e) => setForm({ ...form, department: e.target.value })}
-                className="input-field"
               />
-            </div>
+            </Field>
           </div>
 
-          {/* Student-only fields */}
           {form.role === 'student' && (
             <>
-              {/* Auto-generated ID notice */}
-              {!editUser && (
-                <div className="flex items-center gap-2 bg-blue-500/10 border border-blue-500/20 rounded-lg px-3 py-2">
-                  <span className="text-xs text-blue-400">
-                    Student ID will be auto-generated as <span className="font-mono font-semibold">{prefix}-####</span>
-                  </span>
-                </div>
+              {!editUser ? (
+                <p className="flex items-center gap-2 rounded-md border border-line bg-limestone/60 px-3 py-2.5 text-xs text-stone">
+                  <Info className="h-4 w-4 shrink-0 text-bronze-dark" />
+                  Student ID will be auto-generated as <span className="font-mono font-semibold text-charcoal">{prefix}-####</span>
+                </p>
+              ) : (
+                <Field label="Student ID" htmlFor="studentId" hint="Assigned identifiers cannot be changed.">
+                  <Input id="studentId" value={form.studentId || ''} readOnly className="font-mono text-stone" />
+                </Field>
               )}
-              {editUser && (
-                <div>
-                  <label className="label">Student ID</label>
-                  <input
-                    value={form.studentId || ''}
-                    readOnly
-                    className="input-field opacity-60 cursor-not-allowed font-mono"
-                  />
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="label">Year Level</label>
-                  <select
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Year level" htmlFor="yearLevel">
+                  <Select
+                    id="yearLevel"
                     value={form.yearLevel}
                     onChange={(e) => setForm({ ...form, yearLevel: e.target.value })}
-                    className="input-field"
                   >
                     <option value="">Select year</option>
-                    <option value="1">1st Year</option>
-                    <option value="2">2nd Year</option>
-                    <option value="3">3rd Year</option>
-                    <option value="4">4th Year</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label">Phone Number</label>
-                  <input
+                    {Object.entries(YEAR_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Phone number" htmlFor="phone">
+                  <Input
+                    id="phone"
                     type="tel"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    className="input-field"
                     placeholder="+63 9XX XXX XXXX"
                   />
-                </div>
+                </Field>
               </div>
             </>
           )}
 
-          {/* Faculty phone */}
           {form.role === 'faculty' && (
-            <div>
-              <label className="label">Phone Number</label>
-              <input
+            <Field label="Phone number" htmlFor="phone">
+              <Input
+                id="phone"
                 type="tel"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                className="input-field"
                 placeholder="+63 9XX XXX XXXX"
               />
-            </div>
+            </Field>
           )}
 
-          {/* Permissions panel */}
           {form.role === 'admin' && isSuperAdmin && !editUser?.isSuperAdmin && (
-            <div className="bg-slate-700/40 border border-slate-600/50 rounded-xl p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <HiShieldCheck className="w-4 h-4 text-blue-400" />
-                <p className="text-sm font-semibold text-slate-200">Sub-Admin Permissions</p>
+            <div className="rounded-lg border border-line bg-limestone/50 p-4">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-bronze-dark" />
+                <h3 className="text-sm font-semibold text-charcoal">Sub-admin permissions</h3>
               </div>
-              <p className="text-xs text-slate-400 mb-3">
-                Select which sections this sub-admin can access. Unselected sections will be hidden from their sidebar.
+              <p className="mt-1.5 text-xs leading-relaxed text-stone">
+                Choose the sections this sub-admin can access. Unselected sections are hidden from their sidebar.
               </p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 {ALL_PERMISSIONS.map(({ key, label }) => (
-                  <label
-                    key={key}
-                    className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition-colors
-                      ${form.permissions.includes(key)
-                        ? 'bg-blue-500/20 border-blue-500/40 text-blue-300'
-                        : 'bg-slate-700/50 border-slate-600/50 text-slate-400 hover:border-slate-500'
-                      }`}
-                  >
-                    <input
-                      type="checkbox"
+                  <div key={key} className="rounded-md border border-line bg-white px-3 py-2.5">
+                    <Checkbox
                       checked={form.permissions.includes(key)}
                       onChange={() => togglePermission(key)}
-                      className="w-3.5 h-3.5 accent-blue-500"
+                      label={label}
                     />
-                    <span className="text-xs font-medium">{label}</span>
-                  </label>
+                  </div>
                 ))}
               </div>
               {form.permissions.length === 0 && (
-                <p className="text-xs text-yellow-400 mt-2">
-                  ⚠ No permissions selected — this sub-admin will only see the dashboard.
+                <p className="mt-3 flex items-center gap-2 text-xs text-ochre-ink">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  No permissions selected — this sub-admin will only see the dashboard.
                 </p>
               )}
             </div>
           )}
 
           {editUser && (
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="isActive"
+            <div className="border-t border-line pt-4">
+              <Checkbox
                 checked={form.isActive}
-                onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                className="w-4 h-4 rounded"
+                onChange={(checked) => setForm({ ...form, isActive: checked })}
+                label="Active account"
+                description="Inactive accounts cannot sign in."
               />
-              <label htmlFor="isActive" className="text-sm text-slate-300">Active Account</label>
             </div>
           )}
-
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary flex-1">
-              Cancel
-            </button>
-            <button type="submit" className="btn-primary flex-1">
-              {editUser ? 'Update' : 'Create'}
-            </button>
-          </div>
         </form>
       </Modal>
-    </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Delete user"
+        message={deleteTarget
+          ? `Remove ${deleteTarget.firstName} ${deleteTarget.lastName} from the directory? This action cannot be undone.`
+          : ''}
+        confirmLabel="Delete user"
+        loading={deleting}
+      />
+    </>
   );
 }

@@ -3,87 +3,180 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
-    @apply bg-slate-900 text-slate-100 font-sans antialiased;
+    @apply bg-limestone text-charcoal font-sans antialiased;
   }
 
   * {
     @apply box-border;
   }
 
+  ::selection {
+    background: #e6dccb;
+    color: #252724;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    caret-color: #a68c67;
+  }
+
+  :focus-visible {
+    outline: 2px solid #a68c67;
+    outline-offset: 2px;
+  }
+
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
   }
 
   ::-webkit-scrollbar-track {
-    @apply bg-slate-800;
+    background: transparent;
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply bg-slate-600 rounded-full;
+    background: #d2ccbf;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-slate-500;
+    background: #b9b2a3;
+    background-clip: content-box;
   }
 }
 
 @layer components {
+  .surface {
+    @apply bg-white border border-line rounded-lg shadow-hairline;
+  }
+
+  .surface-interactive {
+    @apply surface transition-colors duration-150 hover:border-line-strong hover:shadow-card;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-all duration-150 ease-editorial disabled:opacity-45 disabled:cursor-not-allowed select-none;
+  }
+
   .btn-primary {
-    @apply bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply btn bg-charcoal text-white hover:bg-charcoal/90 active:translate-y-px;
+  }
+
+  .btn-bronze {
+    @apply btn bg-bronze text-white hover:bg-bronze-dark active:translate-y-px;
   }
 
   .btn-secondary {
-    @apply bg-slate-700 hover:bg-slate-600 text-slate-100 font-medium px-4 py-2 rounded-lg transition-all duration-200;
+    @apply btn bg-white text-charcoal border border-line hover:border-line-strong hover:bg-limestone/70 active:translate-y-px;
+  }
+
+  .btn-ghost {
+    @apply btn text-stone hover:text-charcoal hover:bg-limestone;
   }
 
   .btn-danger {
-    @apply bg-red-600 hover:bg-red-700 text-white font-medium px-4 py-2 rounded-lg transition-all duration-200;
+    @apply btn bg-terracotta-ink text-white hover:bg-terracotta-ink/90;
   }
 
-  .card {
-    @apply bg-slate-800 border border-slate-700 rounded-xl p-6;
+  .btn-icon {
+    @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-white text-stone transition-colors duration-150 hover:border-line-strong hover:text-charcoal disabled:opacity-45 disabled:cursor-not-allowed;
   }
 
-  .input-field {
-    @apply w-full bg-slate-700 border border-slate-600 text-slate-100 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent placeholder-slate-400 transition-all duration-200;
+  .field {
+    @apply w-full rounded-md border border-line bg-white px-3 py-2.5 text-sm text-charcoal placeholder:text-stone/75 transition-colors duration-150 focus:border-bronze focus:outline-none focus:ring-2 focus:ring-bronze/15 disabled:bg-limestone disabled:text-stone disabled:cursor-not-allowed;
   }
 
-  .label {
-    @apply block text-sm font-medium text-slate-300 mb-1.5;
+  .field-label {
+    @apply mb-1.5 block text-xs font-semibold text-stone;
+  }
+
+  .field-hint {
+    @apply mt-1.5 text-xs text-stone;
+  }
+
+  .field-error {
+    @apply mt-1.5 text-xs text-terracotta-ink;
+  }
+
+  .rule {
+    @apply border-t border-line;
+  }
+
+  .table-shell {
+    @apply w-full overflow-x-auto;
+  }
+
+  .table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .th {
+    @apply whitespace-nowrap border-b border-line px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-stone;
+  }
+
+  .td {
+    @apply border-b border-line/70 px-4 py-3 align-middle text-charcoal;
+  }
+
+  .tr-hover {
+    @apply transition-colors duration-150 hover:bg-limestone/60;
   }
 
   .badge {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+    @apply inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold leading-5;
   }
 
-  .badge-admin {
-    @apply badge bg-purple-500/20 text-purple-300 border border-purple-500/30;
+  .badge-neutral {
+    @apply badge bg-sand text-stone;
   }
 
-  .badge-faculty {
-    @apply badge bg-blue-500/20 text-blue-300 border border-blue-500/30;
+  .badge-bronze {
+    @apply badge bg-bronze-pale text-bronze-dark;
   }
 
-  .badge-student {
-    @apply badge bg-green-500/20 text-green-300 border border-green-500/30;
+  .badge-sage {
+    @apply badge bg-sage text-sage-ink;
   }
 
-  .table-header {
-    @apply text-left text-xs font-semibold text-slate-400 uppercase tracking-wider px-4 py-3;
+  .badge-ochre {
+    @apply badge bg-ochre text-ochre-ink;
   }
 
-  .table-cell {
-    @apply px-4 py-3 text-sm text-slate-300;
+  .badge-terracotta {
+    @apply badge bg-terracotta text-terracotta-ink;
+  }
+
+  .badge-mist {
+    @apply badge bg-mist text-mist-ink;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded bg-parchment/70;
+  }
+
+  .divider-dot::after {
+    content: '·';
+    @apply mx-2 text-stone/60;
   }
 }
 
-/* Print styles */
 @media print {
   body {
     background: white !important;
-    color: black !important;
+    color: #252724 !important;
   }
 
   .no-print {
@@ -94,8 +187,24 @@
     display: block !important;
   }
 
+  .surface {
+    border-color: #ddd8cd !important;
+    box-shadow: none !important;
+  }
+
   @page {
     size: A4;
     margin: 20mm;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

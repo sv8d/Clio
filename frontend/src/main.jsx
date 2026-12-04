@@ -11,14 +11,23 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <App />
       <Toaster
         position="top-right"
+        gutter={12}
+        containerStyle={{ margin: 20 }}
         toastOptions={{
+          duration: 3600,
           style: {
-            background: '#1e293b',
-            color: '#f1f5f9',
-            border: '1px solid #334155',
+            background: '#FFFFFF',
+            color: '#252724',
+            border: '1px solid #DDD8CD',
+            borderRadius: '10px',
+            boxShadow: '0 8px 24px rgba(37, 39, 36, 0.10)',
+            fontFamily: 'Manrope, system-ui, sans-serif',
+            fontSize: '13px',
+            fontWeight: 600,
+            padding: '12px 16px',
           },
-          success: { iconTheme: { primary: '#22c55e', secondary: '#1e293b' } },
-          error: { iconTheme: { primary: '#ef4444', secondary: '#1e293b' } },
+          success: { iconTheme: { primary: '#3F5B44', secondary: '#FFFFFF' } },
+          error: { iconTheme: { primary: '#9B4F3D', secondary: '#FFFFFF' } },
         }}
       />
     </BrowserRouter>
