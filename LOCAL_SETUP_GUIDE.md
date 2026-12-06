@@ -59,12 +59,12 @@ It may take 1–2 minutes. You'll see a `node_modules` folder appear when it's d
 The `.env` file should already exist at `backend/.env` with these contents:
 ```
 PORT=5000
-MONGO_URI=mongodb+srv://sa8d:mastermc@redred.nx0qh43.mongodb.net/trophe?retryWrites=true&w=majority
-JWT_SECRET=trophe_super_secret_jwt_key_2024
+MONGO_URI=your_mongodb_connection_string_here
+JWT_SECRET=your_jwt_secret_here
 NODE_ENV=development
 ```
 
-> ⚠️ Do NOT change these values. The `MONGO_URI` connects to the cloud database that already has data in it.
+> ⚠️ Fill in your own `MONGO_URI` from your MongoDB Atlas cluster and set a strong `JWT_SECRET`.
 
 ### 2d. Seed the database (first time only)
 ```bash
